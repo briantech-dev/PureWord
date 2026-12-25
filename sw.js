@@ -1,4 +1,4 @@
-const CACHE_NAME = const CACHE_NAME = "pureword-v3";
+ const CACHE_NAME = "pureword-v3";
 const APP_SHELL = [
   "/",
   "/index.html",

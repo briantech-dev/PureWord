@@ -194,7 +194,8 @@ whatsappShareBtn.addEventListener("click", () => {
     ` — 100% ad-free on PureWord:\n` +
     window.location.origin;
 
-  const waUrl = "https://api." + "https://whatsapp.com" + encodeURIComponent(shareText);
+ const waUrl = "https://wa." + "me/?text=" + encodeURIComponent(shareText);
+
   window.open(waUrl, "_blank");
 });
 
