@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PureWord Admin | Manage Sermons & Live Stream</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="supabase.min.js"></script>
+  <style>
+    .admin-box {
+      max-width: 680px;
+      margin: 32px auto;
+      background: var(--surface);
+      padding: 24px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .admin-box h2 {
+      margin-bottom: 16px;
+      font-size: 1.25rem;
+    }
+    .form-group {
+      margin-bottom: 14px;
+    }
+    .form-group label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-main);
+      font-size: 0.95rem;
+    }
+    .form-group input:focus,
+    .form-group select:focus,
+    .form-group textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 11px 18px;
+      border-radius: 8px;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+      font-size: 0.95rem;
+    }
+    .btn-primary:hover {
+      opacity: 0.9;
+    }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: #ef4444;
+      border: 1px solid #ef4444;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding: 12px;
+      background: var(--bg);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--live);
+    }
+    .status-msg {
+      margin-top: 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .manage-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+    .manage-item:last-child {
+      border-bottom: none;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="navbar">
+    <div class="container nav-content">
+      <div class="logo">Pure<span>Word</span> <small style="font-size: 0.8rem; color: var(--text-muted);">Admin</small></div>
+      <div>
+        <a href="index.html" class="btn-secondary" style="text-decoration: none;">← View Site</a>
+        <button id="logoutBtn" class="btn-secondary hidden" style="margin-left: 8px;">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. Login Form (Shown when logged out) -->
+    <section id="loginSection" class="admin-box">
+      <h2>Admin Sign In</h2>
+      <form id="loginForm">
+        <div class="form-group">
+          <label>Admin Email</label>
+          <input type="email" id="loginEmail" required placeholder="admin@example.com" />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="loginPassword" required placeholder="••••••••" />
+        </div>
+        <button type="submit" class="btn-primary">Sign In</button>
+        <p id="loginStatus" class="status-msg" style="color: #ef4444;"></p>
+      </form>
+    </section>
+
+    <!-- 2. Admin Dashboard (Shown only after login) -->
+    <div id="dashboardSection" class="hidden">
+      
+      <!-- Live Stream Toggle Card -->
+      <section class="admin-box">
+        <h2>🔴 Live Stream Control</h2>
+        <form id="liveForm">
+          <div class="toggle-row">
+            <input type="checkbox" id="liveIsActive" />
+            <label for="liveIsActive" style="margin: 0; font-weight: 700; color: var(--text-main);">
+              Broadcast is LIVE NOW (Shows red banner on homepage)
+            </label>
+          </div>
+          <div class="form-group">
+            <label>Live Event Title</label>
+            <input type="text" id="liveTitle" required placeholder="Sunday Worship & Word Service" />
+          </div>
+          <div class="form-group">
+            <label>Speaker / Ministry</label>
+            <input type="text" id="liveSpeaker" required placeholder="Pastor Samuel Kamau" />
+          </div>
+          <div class="form-group">
+            <label>Scripture Reference</label>
+            <input type="text" id="liveScripture" placeholder="Acts 2:1-4" />
+          </div>
+          <div class="form-group">
+            <label>Live HLS Stream URL (.m3u8)</label>
+            <input type="url" id="liveUrl" placeholder="https://..." />
+          </div>
+          <button type="submit" class="btn-primary">Save Live Stream Settings</button>
+          <p id="liveStatus" class="status-msg" style="color: var(--accent);"></p>
+        </form>
+      </section>
+
+      <!-- Add New Sermon Card -->
+      <section class="admin-box">
+        <h2>➕ Publish New Sermon</h2>
+        <form id="sermonForm">
+          <div class="form-group">
+            <label>Sermon Title *</label>
+            <input type="text" id="sermonTitle" required placeholder="Walking in Wisdom" />
+          </div>
+          <div class="form-group">
+            <label>Speaker / Pastor *</label>
+            <input type="text" id="sermonSpeaker" required placeholder="Rev. Grace Wanjiku" />
+          </div>
+          <div class="form-group">
+            <label>Scripture Reference</label>
+            <input type="text" id="sermonScripture" placeholder="Proverbs 3:5-6" />
+          </div>
+          <div class="form-group">
+            <label>Category *</label>
+            <select id="sermonCategory" required>
+              <option value="Faith & Purpose">Faith & Purpose</option>
+              <option value="Prayer">Prayer</option>
+              <option value="Youth & Growth">Youth & Growth</option>
+              <option value="Leadership">Leadership</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Duration (e.g. 42:15)</label>
+            <input type="text" id="sermonDuration" placeholder="40:00" />
+          </div>
+          <div class="form-group">
+            <label>HLS Video URL (.m3u8) *</label>
+            <input type="url" id="sermonUrl" required placeholder="https://..." />
+          </div>
+          <div class="form-group">
+            <label>Thumbnail Image URL (Optional)</label>
+            <input type="url" id="sermonThumb" placeholder="Leave blank for default cover" />
+          </div>
+          <div class="form-group">
+            <label>Summary / Notes</label>
+            <textarea id="sermonDesc" rows="3" placeholder="Brief summary of the message..."></textarea>
+          </div>
+          <button type="submit" class="btn-primary">Publish to Library</button>
+          <p id="sermonStatus" class="status-msg" style="color: var(--accent);"></p>
+        </form>
+      </section>
+
+      <!-- Manage Existing Sermons -->
+      <section class="admin-box">
+        <h2>📚 Existing Sermons</h2>
+        <div id="adminSermonList">
+          <p style="color: var(--text-muted);">Loading library...</p>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script src="admin.js"></script>
+</body>
+</html>

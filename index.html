@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PureWord | Ad-Free Sermon Library</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- HLS.js for ad-free live and adaptive video streaming -->
+   <script src="hls.min.js"></script>
+<script src="supabase.min.js"></script>
+
+ 
+</head>
+<body>
+
+  <!-- Top Navigation -->
+  <header class="navbar">
+    <div class="container nav-content">
+      <div class="logo">Pure<span>Word</span></div>
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="Search sermons, speakers, or scripture..." />
+      </div>
+    </div>
+  </header>
+
+  <!-- Live Stream Alert Banner (Hidden automatically if no live stream is active) -->
+  <section id="liveBanner" class="live-banner hidden">
+    <div class="container live-content">
+      <div class="live-info">
+        <span class="live-badge">● LIVE NOW</span>
+        <span id="liveTitle">Sunday Worship & Word Service</span>
+      </div>
+      <button id="watchLiveBtn" class="btn-live">Watch Live</button>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- Distraction-Free Video / Audio Player Section -->
+    <section class="player-section">
+      <div class="video-wrapper" id="videoWrapper">
+        <video id="sermonPlayer" controls playsinline></video>
+        
+        <!-- Audio-Only Overlay (Shown when Data-Saver Audio Mode is active) -->
+        <div id="audioOverlay" class="audio-overlay hidden">
+          <div class="audio-icon">🎧</div>
+          <h3>Audio-Only Mode Active</h3>
+          <p>Saving mobile data. Video stream paused.</p>
+        </div>
+      </div>
+
+      <!-- Sermon Details & Controls -->
+      <div class="sermon-meta">
+        <div class="meta-header">
+          <div>
+            <span id="currentCategory" class="tag">Faith & Purpose</span>
+            <h1 id="currentTitle">Walking in Wisdom Through Difficult Seasons</h1>
+            <p class="speaker-date">
+              <strong id="currentSpeaker">Pastor Samuel Kamau</strong> • 
+              <span id="currentScripture">Proverbs 3:5-6</span> • 
+              <span id="currentDate">Dec 20, 2026</span>
+            </p>
+          </div>
+          
+          <div class="player-actions">
+            <button id="toggleAudioBtn" class="btn-secondary">🎧 Audio Only (Save Data)</button>
+          </div>
+        </div>
+        <p id="currentDescription" class="description">
+          A practical message exploring how to trust God's direction when the path ahead feels uncertain, free from distractions.
+        </p>
+      </div>
+    </section>
+
+    <!-- Category Filters -->
+    <section class="filter-bar" id="filterBar">
+      <button class="filter-btn active" data-category="All">All Sermons</button>
+      <button class="filter-btn" data-category="Faith & Purpose">Faith & Purpose</button>
+      <button class="filter-btn" data-category="Prayer">Prayer</button>
+      <button class="filter-btn" data-category="Youth & Growth">Youth & Growth</button>
+      <button class="filter-btn" data-category="Leadership">Leadership</button>
+    </section>
+
+    <!-- Sermon Library Grid -->
+    <section class="library-section">
+      <h2>Public Sermon Library</h2>
+      <div id="sermonGrid" class="sermon-grid">
+        <!-- Cards injected dynamically by app.js -->
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>PureWord Public Library • 100% Ad-Free & Distraction-Free</p>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
