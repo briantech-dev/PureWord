@@ -66,15 +66,34 @@
             </p>
           </div>
           
-          <div class="player-actions">
+                    <div class="player-actions">
             <button id="toggleAudioBtn" class="btn-secondary">🎧 Audio Only (Save Data)</button>
+            <button id="whatsappShareBtn" class="btn-whatsapp">📲 Share on WhatsApp</button>
           </div>
         </div>
         <p id="currentDescription" class="description">
           A practical message exploring how to trust God's direction when the path ahead feels uncertain, free from distractions.
         </p>
+
+        <!-- Personal Sermon Notes Pad -->
+        <div class="notes-box">
+          <div class="notes-header">
+            <label for="sermonNotesInput">📝 My Personal Study Notes</label>
+            <span id="notesSavedStatus" class="notes-status">Saved automatically on this device</span>
+          </div>
+          <textarea 
+            id="sermonNotesInput" 
+            rows="4" 
+            placeholder="Write key takeaways, Bible verses, or prayer points for this message..."
+          ></textarea>
+          <div class="notes-footer">
+            <button id="copyNotesBtn" class="btn-secondary">📋 Copy Notes</button>
+            <button id="shareNotesWaBtn" class="btn-secondary">📲 Send Notes to WhatsApp</button>
+          </div>
+        </div>
       </div>
     </section>
+
 
     <!-- Category Filters -->
     <section class="filter-bar" id="filterBar">

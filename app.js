@@ -30,6 +30,14 @@ const toggleAudioBtn = document.getElementById("toggleAudioBtn");
 const audioOverlay = document.getElementById("audioOverlay");
 const liveBanner = document.getElementById("liveBanner");
 const watchLiveBtn = document.getElementById("watchLiveBtn");
+const whatsappShareBtn = document.getElementById("whatsappShareBtn");
+const sermonNotesInput = document.getElementById("sermonNotesInput");
+const notesSavedStatus = document.getElementById("notesSavedStatus");
+const copyNotesBtn = document.getElementById("copyNotesBtn");
+const shareNotesWaBtn = document.getElementById("shareNotesWaBtn");
+
+let currentSermonItem = null;
+
 
 // 2. Load HLS Video Stream cleanly
 function loadStream(url, autoPlay = false) {
@@ -60,6 +68,11 @@ function playSermon(item, autoPlay = true) {
   document.getElementById("currentScripture").textContent = item.scripture || "";
   document.getElementById("currentDate").textContent = item.sermon_date || "Live Broadcast";
   document.getElementById("currentDescription").textContent = item.description || "";
+  currentSermonItem = item;
+const noteKey = "pureword_notes_" + (item.id || "live");
+sermonNotesInput.value = localStorage.getItem(noteKey) || "";
+notesSavedStatus.textContent = sermonNotesInput.value ? "Saved on this device" : "Ready for notes";
+
 
   loadStream(item.stream_url, autoPlay);
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -163,6 +176,52 @@ filterBtns.forEach((btn) => {
     renderSermons();
   });
 });
+
+// Auto-save personal notes as user types
+sermonNotesInput.addEventListener("input", () => {
+  if (!currentSermonItem) return;
+  const noteKey = "pureword_notes_" + (currentSermonItem.id || "live");
+  localStorage.setItem(noteKey, sermonNotesInput.value);
+  notesSavedStatus.textContent = "✓ Saved automatically";
+});
+
+// 1-Tap WhatsApp Sermon Share
+whatsappShareBtn.addEventListener("click", () => {
+  if (!currentSermonItem) return;
+  const shareText =
+    `Watch "${currentSermonItem.title}" by ${currentSermonItem.speaker}` +
+    (currentSermonItem.scripture ? ` (${currentSermonItem.scripture})` : "") +
+    ` — 100% ad-free on PureWord:\n` +
+    window.location.origin;
+
+  const waUrl = "https://api." + "https://whatsapp.com" + encodeURIComponent(shareText);
+  window.open(waUrl, "_blank");
+});
+
+// Copy Notes to Clipboard
+copyNotesBtn.addEventListener("click", () => {
+  if (!sermonNotesInput.value.trim()) return;
+  navigator.clipboard.writeText(sermonNotesInput.value);
+  copyNotesBtn.textContent = "✓ Copied!";
+  setTimeout(() => (copyNotesBtn.textContent = "📋 Copy Notes"), 2000);
+});
+
+// Send Personal Notes + Sermon Info to WhatsApp
+shareNotesWaBtn.addEventListener("click", () => {
+  if (!currentSermonItem || !sermonNotesInput.value.trim()) {
+    alert("Write some notes first before sharing.");
+    return;
+  }
+  const notesMessage =
+    `*Sermon Notes: ${currentSermonItem.title}*\n` +
+    `Speaker: ${currentSermonItem.speaker}\n\n` +
+    `${sermonNotesInput.value}\n\n` +
+    `Watched ad-free on PureWord: ${window.location.origin}`;
+
+  const waUrl = "https://api." + "https://whatsapp.com" + encodeURIComponent(notesMessage);
+  window.open(waUrl, "_blank");
+});
+
 
 // Start App
 initApp();
