@@ -83,28 +83,6 @@
             <label for="sermonNotesInput">📝 My Personal Study Notes</label>
             <span id="notesSavedStatus" class="notes-status">Saved automatically on this device</span>
           </div>
-          <!-- Real-Time Live Chat (Automatically shown only when a Live Stream is active) -->
-<div id="liveChatBox" class="engagement-box hidden">
-  <h3>💬 Live Service Chat</h3>
-  <div id="chatMessages" class="chat-feed"></div>
-  <form id="chatForm" class="inline-form">
-    <input type="text" id="chatName" placeholder="Your name" required style="max-width: 140px;" />
-    <input type="text" id="chatInput" placeholder="Say Amen or share a prayer request..." required />
-    <button type="submit" class="btn-live">Send</button>
-  </form>
-</div>
-
-<!-- On-Demand Sermon Comments -->
-<div id="commentsBox" class="engagement-box">
-  <h3>💬 Reflections & Comments (<span id="commentCount">0</span>)</h3>
-  <form id="commentForm" class="inline-form">
-    <input type="text" id="commentName" placeholder="Your name" required style="max-width: 150px;" />
-    <input type="text" id="commentInput" placeholder="Share how this word blessed you..." required />
-    <button type="submit" class="btn-secondary">Post</button>
-  </form>
-  <div id="commentsList" class="comments-list"></div>
-</div>
-
           <textarea 
             id="sermonNotesInput" 
             rows="4" 
@@ -131,11 +109,6 @@
   <button class="filter-btn" data-category="Leadership">Leadership</button>
 </section>
 
-<!-- Vertical Sermon Shorts Section -->
-<section id="shortsSection" class="shorts-section hidden">
-  <h2>⚡ Sermon Shorts (Quick Encouragement)</h2>
-  <div id="shortsGrid" class="shorts-grid"></div>
-</section>
 
     <!-- Sermon Library Grid -->
     <section class="library-section">
