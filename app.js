@@ -20,6 +20,9 @@ let sermons = [];
 let hlsInstance = null;
 let isAudioOnly = false;
 let activeCategory = "All";
+const speakerFilter = document.getElementById("speakerFilter");
+let activeSpeaker = "All";
+
 
 // DOM Elements
 const video = document.getElementById("sermonPlayer");
@@ -39,7 +42,6 @@ const shareNotesWaBtn = document.getElementById("shareNotesWaBtn");
 let currentSermonItem = null;
 
 
-// 2. Load HLS Video Stream cleanly
 function loadStream(url, autoPlay = false) {
   if (!url) return;
   if (hlsInstance) {
@@ -47,7 +49,16 @@ function loadStream(url, autoPlay = false) {
     hlsInstance = null;
   }
 
-  if (typeof Hls !== "undefined" && Hls.isSupported()) {
+  // Check if the past sermon is an MP3 audio file
+  const isAudioFile = url.toLowerCase().endsWith(".mp3") || url.toLowerCase().endsWith(".m4a");
+  audioOverlay.classList.toggle("hidden", !isAudioFile && !isAudioOnly);
+
+  if (isAudioFile || url.toLowerCase().endsWith(".mp4")) {
+    // Direct MP3 or MP4 playback (no HLS needed)
+    video.src = url;
+    if (autoPlay) video.play().catch(() => {});
+  } else if (typeof Hls !== "undefined" && Hls.isSupported()) {
+    // HLS (.m3u8) adaptive streaming
     hlsInstance = new Hls({ startLevel: -1 });
     hlsInstance.loadSource(url);
     hlsInstance.attachMedia(video);
@@ -77,6 +88,18 @@ notesSavedStatus.textContent = sermonNotesInput.value ? "Saved on this device" :
   loadStream(item.stream_url, autoPlay);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
+function populateSpeakers() {
+  if (!speakerFilter) return;
+  const speakers = [...new Set(sermons.map((s) => s.speaker).filter(Boolean))].sort();
+  speakerFilter.innerHTML = `<option value="All">All Ministers (${speakers.length})</option>`;
+  speakers.forEach((sp) => {
+    const opt = document.createElement("option");
+    opt.value = sp;
+    opt.textContent = sp;
+    speakerFilter.appendChild(opt);
+  });
+}
+
 
 // 4. Render Sermon Cards
 function renderSermons() {
@@ -85,12 +108,14 @@ function renderSermons() {
 
   const filtered = sermons.filter((sermon) => {
     const matchesCategory = activeCategory === "All" || sermon.category === activeCategory;
+    const matchesSpeaker = activeSpeaker === "All" || sermon.speaker === activeSpeaker;
     const matchesSearch =
       sermon.title.toLowerCase().includes(query) ||
       sermon.speaker.toLowerCase().includes(query) ||
       (sermon.scripture && sermon.scripture.toLowerCase().includes(query));
-    return matchesCategory && matchesSearch;
+    return matchesCategory && matchesSpeaker && matchesSearch;
   });
+
 
   if (filtered.length === 0) {
     sermonGrid.innerHTML = `<p style="color: var(--text-muted);">No sermons found.</p>`;
@@ -222,7 +247,17 @@ shareNotesWaBtn.addEventListener("click", () => {
   const waUrl = "https://api." + "https://whatsapp.com" + encodeURIComponent(notesMessage);
   window.open(waUrl, "_blank");
 });
+if (speakerFilter) {
+  speakerFilter.addEventListener("change", () => {
+    activeSpeaker = speakerFilter.value;
+    renderSermons();
+  });
+}
 
 
 // Start App
 initApp();
+sermons = sermonList || [];
+populateSpeakers();
+renderSermons();
+

@@ -381,6 +381,20 @@ video {
   flex-wrap: wrap;
 }
 
+.speaker-select {
+  background: var(--surface);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+  padding: 8px 14px;
+  border-radius: 20px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.speaker-select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 
 .footer {
   border-top: 1px solid var(--border);
