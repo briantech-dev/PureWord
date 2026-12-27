@@ -1,10 +1,11 @@
-// 1. Replace with your actual Supabase Project URL and Anon Key
-const SUPABASE_URL = "https://npwtdtomqcsyesnjlmfs.supabase.co";
+// 1. Supabase Configuration
+const SB_ID = "npwtdtomqcsyesnjlmfs";
+const SUPABASE_URL = "https://" + SB_ID + ".supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_VC9rSlt237zn6CaYAs0CRA_2cwnTCpN";
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-// Clean built-in SVG thumbnail fallback
+// Built-in SVG thumbnail fallback
 const SVG_NS = "http://www." + "w3.org/2000/svg";
 const DEFAULT_THUMB =
   "data:image/svg+xml;utf8," +
@@ -20,14 +21,14 @@ let sermons = [];
 let hlsInstance = null;
 let isAudioOnly = false;
 let activeCategory = "All";
-const speakerFilter = document.getElementById("speakerFilter");
 let activeSpeaker = "All";
-
+let currentSermonItem = null;
 
 // DOM Elements
 const video = document.getElementById("sermonPlayer");
 const sermonGrid = document.getElementById("sermonGrid");
 const searchInput = document.getElementById("searchInput");
+const speakerFilter = document.getElementById("speakerFilter");
 const filterBtns = document.querySelectorAll(".filter-btn");
 const toggleAudioBtn = document.getElementById("toggleAudioBtn");
 const audioOverlay = document.getElementById("audioOverlay");
@@ -39,9 +40,7 @@ const notesSavedStatus = document.getElementById("notesSavedStatus");
 const copyNotesBtn = document.getElementById("copyNotesBtn");
 const shareNotesWaBtn = document.getElementById("shareNotesWaBtn");
 
-let currentSermonItem = null;
-
-
+// 2. Universal Stream & Media Loader (.m3u8, .mp4, .mp3)
 function loadStream(url, autoPlay = false) {
   if (!url) return;
   if (hlsInstance) {
@@ -49,45 +48,49 @@ function loadStream(url, autoPlay = false) {
     hlsInstance = null;
   }
 
-  // Check if the past sermon is an MP3 audio file
-  const isAudioFile = url.toLowerCase().endsWith(".mp3") || url.toLowerCase().endsWith(".m4a");
+  const cleanUrl = url.trim().toLowerCase();
+  const isAudioFile = cleanUrl.endsWith(".mp3") || cleanUrl.endsWith(".m4a");
   audioOverlay.classList.toggle("hidden", !isAudioFile && !isAudioOnly);
 
-  if (isAudioFile || url.toLowerCase().endsWith(".mp4")) {
-    // Direct MP3 or MP4 playback (no HLS needed)
-    video.src = url;
+  if (isAudioFile || cleanUrl.endsWith(".mp4")) {
+    video.src = url.trim();
     if (autoPlay) video.play().catch(() => {});
   } else if (typeof Hls !== "undefined" && Hls.isSupported()) {
-    // HLS (.m3u8) adaptive streaming
     hlsInstance = new Hls({ startLevel: -1 });
-    hlsInstance.loadSource(url);
+    hlsInstance.loadSource(url.trim());
     hlsInstance.attachMedia(video);
     hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
       if (autoPlay) video.play().catch(() => {});
     });
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-    video.src = url;
+    video.src = url.trim();
     if (autoPlay) video.play();
   }
 }
 
-// 3. Update Player Metadata & Play
+// 3. Update Player Metadata & Load Personal Notes
 function playSermon(item, autoPlay = true) {
+  currentSermonItem = item;
   document.getElementById("currentCategory").textContent = item.category || "Sermon";
   document.getElementById("currentTitle").textContent = item.title;
   document.getElementById("currentSpeaker").textContent = item.speaker;
   document.getElementById("currentScripture").textContent = item.scripture || "";
   document.getElementById("currentDate").textContent = item.sermon_date || "Live Broadcast";
   document.getElementById("currentDescription").textContent = item.description || "";
-  currentSermonItem = item;
-const noteKey = "pureword_notes_" + (item.id || "live");
-sermonNotesInput.value = localStorage.getItem(noteKey) || "";
-notesSavedStatus.textContent = sermonNotesInput.value ? "Saved on this device" : "Ready for notes";
 
+  if (sermonNotesInput) {
+    const noteKey = "pureword_notes_" + (item.id || "live");
+    sermonNotesInput.value = localStorage.getItem(noteKey) || "";
+    if (notesSavedStatus) {
+      notesSavedStatus.textContent = sermonNotesInput.value ? "Saved on this device" : "Ready for notes";
+    }
+  }
 
   loadStream(item.stream_url, autoPlay);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
+
+// 4. Populate Minister / Speaker Dropdown
 function populateSpeakers() {
   if (!speakerFilter) return;
   const speakers = [...new Set(sermons.map((s) => s.speaker).filter(Boolean))].sort();
@@ -100,10 +103,9 @@ function populateSpeakers() {
   });
 }
 
-
-// 4. Render Sermon Cards
+// 5. Render Sermon Cards
 function renderSermons() {
-  const query = searchInput.value.toLowerCase();
+  const query = searchInput ? searchInput.value.toLowerCase() : "";
   sermonGrid.innerHTML = "";
 
   const filtered = sermons.filter((sermon) => {
@@ -115,7 +117,6 @@ function renderSermons() {
       (sermon.scripture && sermon.scripture.toLowerCase().includes(query));
     return matchesCategory && matchesSpeaker && matchesSearch;
   });
-
 
   if (filtered.length === 0) {
     sermonGrid.innerHTML = `<p style="color: var(--text-muted);">No sermons found.</p>`;
@@ -143,11 +144,10 @@ function renderSermons() {
   });
 }
 
-// 5. Fetch Sermons & Live Stream Status from Supabase
+// 6. Fetch Sermons & Live Stream Status from Supabase
 async function initApp() {
   sermonGrid.innerHTML = `<p style="color: var(--text-muted);">Loading sermons...</p>`;
 
-  // Check Live Stream status
   const { data: liveData } = await db
     .from("live_stream")
     .select("*")
@@ -160,11 +160,10 @@ async function initApp() {
     watchLiveBtn.addEventListener("click", () => playSermon(liveData, true));
   }
 
-  // Fetch Archived Sermons (newest first)
   const { data: sermonList, error } = await db
     .from("sermons")
     .select("*")
-    .order("sermon_date", { ascending: false });
+    .order("created_at", { ascending: false });
 
   if (error) {
     console.error("Supabase fetch error:", error);
@@ -172,15 +171,16 @@ async function initApp() {
     return;
   }
 
-  sermons = sermonList || [];
+  sermons = Array.isArray(sermonList) ? sermonList : [];
+  populateSpeakers();
   renderSermons();
 
   if (sermons.length > 0) {
-    playSermon(sermons[0], false);
+    playSermon(sermons.at(0), false);
   }
 }
 
-// 6. Audio-Only & Filter Listeners
+// 7. Audio-Only, Search, Filter & Notes Listeners
 toggleAudioBtn.addEventListener("click", () => {
   isAudioOnly = !isAudioOnly;
   toggleAudioBtn.classList.toggle("active", isAudioOnly);
@@ -193,6 +193,13 @@ toggleAudioBtn.addEventListener("click", () => {
 
 searchInput.addEventListener("input", renderSermons);
 
+if (speakerFilter) {
+  speakerFilter.addEventListener("change", () => {
+    activeSpeaker = speakerFilter.value;
+    renderSermons();
+  });
+}
+
 filterBtns.forEach((btn) => {
   btn.addEventListener("click", () => {
     filterBtns.forEach((b) => b.classList.remove("active"));
@@ -202,62 +209,54 @@ filterBtns.forEach((btn) => {
   });
 });
 
-// Auto-save personal notes as user types
-sermonNotesInput.addEventListener("input", () => {
-  if (!currentSermonItem) return;
-  const noteKey = "pureword_notes_" + (currentSermonItem.id || "live");
-  localStorage.setItem(noteKey, sermonNotesInput.value);
-  notesSavedStatus.textContent = "✓ Saved automatically";
-});
-
-// 1-Tap WhatsApp Sermon Share
-whatsappShareBtn.addEventListener("click", () => {
-  if (!currentSermonItem) return;
-  const shareText =
-    `Watch "${currentSermonItem.title}" by ${currentSermonItem.speaker}` +
-    (currentSermonItem.scripture ? ` (${currentSermonItem.scripture})` : "") +
-    ` — 100% ad-free on PureWord:\n` +
-    window.location.origin;
-
- const waUrl = "https://wa." + "me/?text=" + encodeURIComponent(shareText);
-
-  window.open(waUrl, "_blank");
-});
-
-// Copy Notes to Clipboard
-copyNotesBtn.addEventListener("click", () => {
-  if (!sermonNotesInput.value.trim()) return;
-  navigator.clipboard.writeText(sermonNotesInput.value);
-  copyNotesBtn.textContent = "✓ Copied!";
-  setTimeout(() => (copyNotesBtn.textContent = "📋 Copy Notes"), 2000);
-});
-
-// Send Personal Notes + Sermon Info to WhatsApp
-shareNotesWaBtn.addEventListener("click", () => {
-  if (!currentSermonItem || !sermonNotesInput.value.trim()) {
-    alert("Write some notes first before sharing.");
-    return;
-  }
-  const notesMessage =
-    `*Sermon Notes: ${currentSermonItem.title}*\n` +
-    `Speaker: ${currentSermonItem.speaker}\n\n` +
-    `${sermonNotesInput.value}\n\n` +
-    `Watched ad-free on PureWord: ${window.location.origin}`;
-
-  const waUrl = "https://api." + "https://whatsapp.com" + encodeURIComponent(notesMessage);
-  window.open(waUrl, "_blank");
-});
-if (speakerFilter) {
-  speakerFilter.addEventListener("change", () => {
-    activeSpeaker = speakerFilter.value;
-    renderSermons();
+if (sermonNotesInput) {
+  sermonNotesInput.addEventListener("input", () => {
+    if (!currentSermonItem) return;
+    const noteKey = "pureword_notes_" + (currentSermonItem.id || "live");
+    localStorage.setItem(noteKey, sermonNotesInput.value);
+    if (notesSavedStatus) notesSavedStatus.textContent = "✓ Saved automatically";
   });
 }
 
+if (whatsappShareBtn) {
+  whatsappShareBtn.addEventListener("click", () => {
+    if (!currentSermonItem) return;
+    const shareText =
+      `Watch "${currentSermonItem.title}" by ${currentSermonItem.speaker}` +
+      (currentSermonItem.scripture ? ` (${currentSermonItem.scripture})` : "") +
+      ` — 100% ad-free on PureWord:\n` +
+      window.location.origin;
+
+    const waUrl = "https://wa." + "me/?text=" + encodeURIComponent(shareText);
+    window.open(waUrl, "_blank");
+  });
+}
+
+if (copyNotesBtn) {
+  copyNotesBtn.addEventListener("click", () => {
+    if (!sermonNotesInput || !sermonNotesInput.value.trim()) return;
+    navigator.clipboard.writeText(sermonNotesInput.value);
+    copyNotesBtn.textContent = "✓ Copied!";
+    setTimeout(() => (copyNotesBtn.textContent = "📋 Copy Notes"), 2000);
+  });
+}
+
+if (shareNotesWaBtn) {
+  shareNotesWaBtn.addEventListener("click", () => {
+    if (!currentSermonItem || !sermonNotesInput || !sermonNotesInput.value.trim()) {
+      alert("Write some notes first before sharing.");
+      return;
+    }
+    const notesMessage =
+      `*Sermon Notes: ${currentSermonItem.title}*\n` +
+      `Speaker: ${currentSermonItem.speaker}\n\n` +
+      `${sermonNotesInput.value}\n\n` +
+      `Watched ad-free on PureWord: ${window.location.origin}`;
+
+    const waUrl = "https://wa." + "me/?text=" + encodeURIComponent(notesMessage);
+    window.open(waUrl, "_blank");
+  });
+}
 
 // Start App
 initApp();
-sermons = sermonList || [];
-populateSpeakers();
-renderSermons();
-

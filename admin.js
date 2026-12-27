@@ -1,10 +1,10 @@
-// Replace with your Supabase Project URL and Anon Public Key
-const SUPABASE_URL = " https://npwtdtomqcsyesnjlmfs.supabase.co";
+// Supabase Configuration
+const SB_ID = "npwtdtomqcsyesnjlmfs";
+const SUPABASE_URL = "https://" + SB_ID + ".supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_VC9rSlt237zn6CaYAs0CRA_2cwnTCpN";
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-// Sections & Buttons
 const loginSection = document.getElementById("loginSection");
 const dashboardSection = document.getElementById("dashboardSection");
 const logoutBtn = document.getElementById("logoutBtn");
@@ -28,7 +28,7 @@ async function checkSession() {
 // 2. Login Handler
 document.getElementById("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const email = document.getElementById("loginEmail").value;
+  const email = document.getElementById("loginEmail").value.trim();
   const password = document.getElementById("loginPassword").value;
   const statusEl = document.getElementById("loginStatus");
 
@@ -73,7 +73,7 @@ document.getElementById("liveForm").addEventListener("submit", async (e) => {
       title: document.getElementById("liveTitle").value,
       speaker: document.getElementById("liveSpeaker").value,
       scripture: document.getElementById("liveScripture").value,
-      stream_url: document.getElementById("liveUrl").value
+      stream_url: document.getElementById("liveUrl").value.trim()
     })
     .eq("id", 1);
 
@@ -99,10 +99,9 @@ document.getElementById("sermonForm").addEventListener("submit", async (e) => {
       scripture: document.getElementById("sermonScripture").value,
       category: document.getElementById("sermonCategory").value,
       duration: document.getElementById("sermonDuration").value || "40:00",
-      stream_url: document.getElementById("sermonUrl").value,
-      thumbnail_url: document.getElementById("sermonThumb").value || null,
-      description: document.getElementById("sermonDesc").value,
-      is_short: document.getElementById("sermonIsShort").checked
+      stream_url: document.getElementById("sermonUrl").value.trim(),
+      thumbnail_url: document.getElementById("sermonThumb").value.trim() || null,
+      description: document.getElementById("sermonDesc").value
     }
   ]);
 
