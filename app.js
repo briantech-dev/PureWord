@@ -105,6 +105,11 @@ function populateSpeakers() {
 
 // 5. Render Sermon Cards
 function renderSermons() {
+    const filtered = sermons.filter((sermon) => {
+    if (sermon.is_short) return false; // <-- Keeps Shorts out of the main library
+    const matchesCategory = activeCategory === "All" || sermon.category === activeCategory;
+    const matchesSpeaker = activeSpeaker === "All" || sermon.speaker === activeSpeaker;
+
   const query = searchInput ? searchInput.value.toLowerCase() : "";
   sermonGrid.innerHTML = "";
 
