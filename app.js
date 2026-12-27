@@ -288,7 +288,7 @@ function renderShorts() {
 
 // Start App
 initApp ();
-sermons = Array.isArray(sermonList) ? sermonList : [];
+  sermons = Array.isArray(sermonList) ? sermonList : [];
   populateSpeakers();
   renderShorts();
   renderSermons();
@@ -297,5 +297,5 @@ sermons = Array.isArray(sermonList) ? sermonList : [];
   if (firstFullSermon) {
     playSermon(firstFullSermon, false);
   }
-;
 
+ 
