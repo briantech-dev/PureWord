@@ -103,17 +103,12 @@ function populateSpeakers() {
   });
 }
 
-// 5. Render Sermon Cards
 function renderSermons() {
-    const filtered = sermons.filter((sermon) => {
-    if (sermon.is_short) return false; // <-- Keeps Shorts out of the main library
-    const matchesCategory = activeCategory === "All" || sermon.category === activeCategory;
-    const matchesSpeaker = activeSpeaker === "All" || sermon.speaker === activeSpeaker;
-
   const query = searchInput ? searchInput.value.toLowerCase() : "";
   sermonGrid.innerHTML = "";
 
   const filtered = sermons.filter((sermon) => {
+    if (sermon.is_short) return false;
     const matchesCategory = activeCategory === "All" || sermon.category === activeCategory;
     const matchesSpeaker = activeSpeaker === "All" || sermon.speaker === activeSpeaker;
     const matchesSearch =
@@ -122,9 +117,9 @@ function renderSermons() {
       (sermon.scripture && sermon.scripture.toLowerCase().includes(query));
     return matchesCategory && matchesSpeaker && matchesSearch;
   });
-});
+
   if (filtered.length === 0) {
-    sermonGrid.innerHTML = `<p style="color: var(--text-muted);">No sermons found.</p>`;
+    sermonGrid.innerHTML = `<p style="color: var(--text-muted);">No sermons matched your filter.</p>`;
     return;
   }
 
@@ -147,7 +142,9 @@ function renderSermons() {
     card.addEventListener("click", () => playSermon(sermon, true));
     sermonGrid.appendChild(card);
   });
-    }
+}
+
+  
 // 6. Fetch Sermons & Live Stream Status from Supabase
 async function initApp() {
   sermonGrid.innerHTML = `<p style="color: var(--text-muted);">Loading sermons...</p>`;
@@ -290,4 +287,15 @@ function renderShorts() {
 
 
 // Start App
-initApp();
+initApp ();
+sermons = Array.isArray(sermonList) ? sermonList : [];
+  populateSpeakers();
+  renderShorts();
+  renderSermons();
+
+  const firstFullSermon = sermons.find((s) => !s.is_short) || sermons.at(0);
+  if (firstFullSermon) {
+    playSermon(firstFullSermon, false);
+  }
+;
+
