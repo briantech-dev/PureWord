@@ -122,7 +122,7 @@ function renderSermons() {
       (sermon.scripture && sermon.scripture.toLowerCase().includes(query));
     return matchesCategory && matchesSpeaker && matchesSearch;
   });
-
+});
   if (filtered.length === 0) {
     sermonGrid.innerHTML = `<p style="color: var(--text-muted);">No sermons found.</p>`;
     return;
@@ -147,8 +147,7 @@ function renderSermons() {
     card.addEventListener("click", () => playSermon(sermon, true));
     sermonGrid.appendChild(card);
   });
-}
-
+    }
 // 6. Fetch Sermons & Live Stream Status from Supabase
 async function initApp() {
   sermonGrid.innerHTML = `<p style="color: var(--text-muted);">Loading sermons...</p>`;
