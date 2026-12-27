@@ -257,6 +257,33 @@ if (shareNotesWaBtn) {
     window.open(waUrl, "_blank");
   });
 }
+function renderShorts() {
+  const shortsSection = document.getElementById("shortsSection");
+  const shortsGrid = document.getElementById("shortsGrid");
+  const shortsList = sermons.filter((s) => s.is_short);
+  if (!shortsSection || shortsList.length === 0) {
+    if (shortsSection) shortsSection.classList.add("hidden");
+    return;
+  }
+  shortsSection.classList.remove("hidden");
+  shortsGrid.innerHTML = "";
+  shortsList.forEach((item) => {
+    const card = document.createElement("div");
+    card.className = "short-card";
+    card.innerHTML = `
+      <div class="short-thumb">
+        <img src="${item.thumbnail_url || DEFAULT_THUMB}" alt="${item.title}" loading="lazy" />
+        <span class="duration">${item.duration || "0:59"}</span>
+      </div>
+      <div class="short-info">
+        <h4>${item.title}</h4>
+        <span>${item.speaker}</span>
+      </div>`;
+    card.addEventListener("click", () => playSermon(item, true));
+    shortsGrid.appendChild(card);
+  });
+}
+
 
 // Start App
 initApp();

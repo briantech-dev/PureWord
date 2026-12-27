@@ -101,7 +101,8 @@ document.getElementById("sermonForm").addEventListener("submit", async (e) => {
       duration: document.getElementById("sermonDuration").value || "40:00",
       stream_url: document.getElementById("sermonUrl").value.trim(),
       thumbnail_url: document.getElementById("sermonThumb").value.trim() || null,
-      description: document.getElementById("sermonDesc").value
+      description: document.getElementById("sermonDesc").value,
+      is_short: document.getElementById("sermonIsShort").checked
     }
   ]);
 
