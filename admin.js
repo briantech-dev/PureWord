@@ -152,4 +152,3 @@ async function loadAdminSermons() {
 }
 
 checkSession();
-loadAdminSermons();
