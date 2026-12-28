@@ -10,10 +10,10 @@ const SVG_NS = "http://www." + "w3.org/2000/svg";
 const DEFAULT_THUMB =
   "data:image/svg+xml;utf8," +
   encodeURIComponent(
-    `<svg xmlns="${SVG_NS}" width="640" height="360">
-      <rect width="100%" height="100%" fill="#1e293b"/>
-      <circle cx="320" cy="180" r="36" fill="#38bdf8" fill-opacity="0.2"/>
-      <polygon points="312,165 312,195 338,180" fill="#38bdf8"/>
+       `<svg xmlns="${SVG_NS}" width="640" height="360">
+      <rect width="100%" height="100%" fill="#0a1914"/>
+      <circle cx="320" cy="180" r="36" fill="#f59e0b" fill-opacity="0.2"/>
+      <polygon points="312,165 312,195 338,180" fill="#f59e0b"/>
     </svg>`
   );
 
@@ -172,12 +172,14 @@ async function initApp() {
     return;
   }
 
-  sermons = Array.isArray(sermonList) ? sermonList : [];
+   sermons = Array.isArray(sermonList) ? sermonList : [];
   populateSpeakers();
+  renderShorts();
   renderSermons();
 
-  if (sermons.length > 0) {
-    playSermon(sermons.at(0), false);
+  const firstFullSermon = sermons.find((s) => !s.is_short) || sermons.at(0);
+  if (firstFullSermon) {
+    playSermon(firstFullSermon, false);
   }
 }
 
@@ -285,17 +287,6 @@ function renderShorts() {
   });
 }
 
-
 // Start App
 initApp ();
-  sermons = Array.isArray(sermonList) ? sermonList : [];
-  populateSpeakers();
-  renderShorts();
-  renderSermons();
 
-  const firstFullSermon = sermons.find((s) => !s.is_short) || sermons.at(0);
-  if (firstFullSermon) {
-    playSermon(firstFullSermon, false);
-  }
-
- 
