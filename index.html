@@ -17,6 +17,7 @@
   <!-- HLS.js for ad-free live and adaptive video streaming -->
    <script src="hls.min.js"></script>
 <script src="supabase.min.js"></script>
+<script src="i18n.js"></script>
 
  
 </head>
@@ -30,11 +31,18 @@
 </a>
 
         <input type="text" id="searchInput" placeholder="Search sermons, speakers, or scripture..." />
-      </div>
+        <nav class="nav-links">
+          <a href="events.html" class="btn-secondary">📅 Events</a>
+          <a href="plans.html" class="btn-secondary">📖 Reading Plans</a>
+          <a id="accountBtn" href="account.html" class="btn-secondary">👤 Sign in</a>
+          <button type="button" id="langBtn" class="btn-secondary">Kiswahili</button>
+        </nav>
     </div>
   </header>
 
   <!-- Live Stream Alert Banner (Hidden automatically if no live stream is active) -->
+  <div id="countdownBanner" class="container countdown-banner hidden"></div>
+
   <section id="liveBanner" class="live-banner hidden">
     <div class="container live-content">
       <div class="live-info">
@@ -44,6 +52,8 @@
       <button id="watchLiveBtn" class="btn-live">Watch Live</button>
     </div>
   </section>
+
+  <div id="churchLive"></div>
 
   <main class="container">
     <!-- Distraction-Free Video / Audio Player Section -->
@@ -62,6 +72,7 @@
 
       <!-- Sermon Details & Controls -->
       <div class="sermon-meta">
+        <div id="churchRow" class="church-row hidden"></div>
         <div class="meta-header">
           <div>
             <span id="currentCategory" class="tag">Faith & Purpose</span>
@@ -75,6 +86,7 @@
           
                     <div class="player-actions">
             <button id="toggleAudioBtn" class="btn-secondary">🎧 Audio Only (Save Data)</button>
+            <button id="downloadBtn" class="btn-secondary hidden">⬇ Download Audio</button>
             <button id="whatsappShareBtn" class="btn-whatsapp">📲 Share on WhatsApp</button>
           </div>
         </div>
@@ -102,16 +114,23 @@
     </section>
 
 
+    <section id="continueSection" class="continue-section hidden">
+      <h2>▶ Continue Listening</h2>
+      <div id="continueGrid" class="continue-grid"></div>
+    </section>
+
     <!-- Category Filters -->
     <section class="filter-bar" id="filterBar">
   <select id="speakerFilter" class="speaker-select">
     <option value="All">All Ministers / Speakers</option>
   </select>
+  <select id="languageFilter" class="speaker-select hidden">
+    <option value="All">All Languages</option>
+  </select>
+  <select id="churchFilter" class="speaker-select hidden">
+    <option value="All">All Churches</option>
+  </select>
   <button class="filter-btn active" data-category="All">All Topics</button>
-  <button class="filter-btn" data-category="Faith & Purpose">Faith & Purpose</button>
-  <button class="filter-btn" data-category="Prayer">Prayer</button>
-  <button class="filter-btn" data-category="Youth & Growth">Youth & Growth</button>
-  <button class="filter-btn" data-category="Leadership">Leadership</button>
 </section>
 
     <section id="shortsSection" class="shorts-section hidden">
@@ -134,6 +153,7 @@
     </div>
   </footer>
 
+  <script src="accounts.js"></script>
   <script src="app.js"></script>
   <script>
   if ("serviceWorker" in navigator) {

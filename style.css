@@ -591,3 +591,53 @@ video {
   color: var(--text-muted);
   font-size: 0.85rem;
 }
+
+/* Countdown */
+.countdown-banner {
+  width: calc(100% - 32px);
+  max-width: 1108px;
+  margin-top: 16px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: var(--accent-soft);
+  border-radius: 10px;
+}
+
+/* Continue Listening */
+.continue-section { padding-top: 24px; }
+.continue-section h2 { font-size: 1.15rem; margin-bottom: 12px; }
+.continue-grid { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+.continue-card {
+  flex: 0 0 230px;
+  text-align: left;
+  background: var(--surface);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  cursor: pointer;
+  font: inherit;
+}
+.continue-card strong { display: block; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.continue-card span { display: block; font-size: 0.78rem; color: var(--text-muted); }
+.continue-bar { height: 4px; margin-top: 8px; background: var(--border); border-radius: 4px; }
+.continue-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+
+/* Accounts */
+.church-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: 0.9rem; }
+.account-box { max-width: 520px; margin: 24px auto; }
+.account-box h2 { margin-bottom: 8px; }
+.account-box label { display: block; font-size: 0.85rem; color: var(--text-muted); margin: 12px 0 4px; }
+.account-box input, .account-box textarea {
+  width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--input-bg); color: var(--text-main); font: inherit;
+}
+.account-box .btn-secondary { margin-top: 10px; }
+.account-box .note { font-size: 0.82rem; color: var(--text-muted); margin-top: 10px; }
+.account-msg { margin-top: 10px; font-weight: 600; }
+
+/* Events and reading plans */
+.nav-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.plan-card { display: block; width: 100%; text-align: left; color: var(--text-main); font: inherit; cursor: pointer; }
+.passage { white-space: pre-line; margin-top: 10px; }

@@ -108,6 +108,7 @@
       <a href="index.html" class="logo-link">
   <img src="logo-header.png" alt="PureWord" class="nav-logo-img" />
 </a>
+      <div>
         <a href="index.html" class="btn-secondary" style="text-decoration: none;">← View Site</a>
         <button id="logoutBtn" class="btn-secondary hidden" style="margin-left: 8px;">Logout</button>
       </div>
@@ -117,10 +118,10 @@
   <main class="container">
     <!-- 1. Login Form (Shown when logged out) -->
     <section id="loginSection" class="admin-box">
-      <h2>Admin Sign In</h2>
+      <h2>Admin &amp; Church Sign In</h2>
       <form id="loginForm">
         <div class="form-group">
-          <label>Admin Email</label>
+          <label>Email</label>
           <input type="email" id="loginEmail" required placeholder="admin@example.com" />
         </div>
         <div class="form-group">
@@ -132,11 +133,38 @@
       </form>
     </section>
 
+    <p id="noAccess" class="admin-box hidden">This account has no dashboard yet. <a href="account.html" style="color: var(--accent);">Register your church or check its status</a>.</p>
+
     <!-- 2. Admin Dashboard (Shown only after login) -->
     <div id="dashboardSection" class="hidden">
       
+      <section class="admin-box admin-only">
+        <h2>🏛️ Church Registrations</h2>
+        <div id="churchList"></div>
+      </section>
+
+      <section class="admin-box church-only">
+        <h2>🔴 Your Live Stream</h2>
+        <form id="churchLiveForm">
+          <div class="toggle-row">
+            <input type="checkbox" id="chIsLive" />
+            <label for="chIsLive" style="margin: 0;">We are LIVE now</label>
+          </div>
+          <div class="form-group"><label for="chTitle">Service Title</label><input type="text" id="chTitle" maxlength="120" /></div>
+          <div class="form-group"><label for="chUrl">Live HLS Stream URL (.m3u8)</label><input type="url" id="chUrl" placeholder="https://..." /></div>
+          <div class="form-group"><label for="chNext">Next Service Date &amp; Time</label><input type="datetime-local" id="chNext" /></div>
+          <button type="submit" class="btn-primary">Save Live Settings</button>
+          <p id="chStatus" class="status-msg"></p>
+        </form>
+      </section>
+
+      <section class="admin-box church-only">
+        <h2>🙏 Prayer Requests</h2>
+        <div id="prayerList"></div>
+      </section>
+
       <!-- Live Stream Toggle Card -->
-      <section class="admin-box">
+      <section class="admin-box admin-only">
         <h2>🔴 Live Stream Control</h2>
         <form id="liveForm">
           <div class="toggle-row">
@@ -161,6 +189,10 @@
             <label>Live HLS Stream URL (.m3u8)</label>
             <input type="url" id="liveUrl" placeholder="https://..." />
           </div>
+          <div class="form-group">
+            <label for="liveNext">Next Service Date &amp; Time (shows a countdown when not live)</label>
+            <input type="datetime-local" id="liveNext" />
+          </div>
           <button type="submit" class="btn-primary">Save Live Stream Settings</button>
           <p id="liveStatus" class="status-msg" style="color: var(--accent);"></p>
         </form>
@@ -168,7 +200,7 @@
 
       <!-- Add New Sermon Card -->
       <section class="admin-box">
-        <h2>➕ Publish New Sermon</h2>
+        <h2 id="sermonFormTitle">➕ Publish New Sermon</h2>
         <form id="sermonForm">
           <div class="form-group">
             <label>Sermon Title *</label>
@@ -184,7 +216,7 @@
           </div>
         <div class="form-group">
   <label for="sermonCategory">Category *</label>
-  <select id="sermonCategory" required onchange="toggleOtherCategory()">
+  <select id="sermonCategory" required>
     <option value="" disabled selected>Select a category...</option>
     <option value="Faith & Purpose">Faith & Purpose</option>
     <option value="Prayer">Prayer</option>
@@ -209,23 +241,7 @@
   <input type="text" id="otherCategoryInput" placeholder="Enter custom category..." />
 </div>
 
-<script>
-  function toggleOtherCategory() {
-    const select = document.getElementById("sermonCategory");
-    const otherGroup = document.getElementById("otherCategoryGroup");
-    const otherInput = document.getElementById("otherCategoryInput");
 
-    if (select.value === "Other") {
-      otherGroup.style.display = "block";
-      otherInput.required = true;
-      otherInput.focus();
-    } else {
-      otherGroup.style.display = "none";
-      otherInput.required = false;
-      otherInput.value = "";
-    }
-  }
-</script>
 
           <div class="form-group">
             <label>Duration (e.g. 42:15)</label>
@@ -236,8 +252,49 @@
             <input type="url" id="sermonUrl" required placeholder="https://..." />
           </div>
           <div class="form-group">
+            <label for="sermonAudio">Audio File URL (.mp3 or .m4a, enables offline download)</label>
+            <input type="url" id="sermonAudio" placeholder="https://..." />
+          </div>
+          <div class="form-group">
+            <label for="sermonLanguage">Language *</label>
+            <select id="sermonLanguage" required>
+              <option value="English">English</option>
+              <option value="Kiswahili">Kiswahili</option>
+              <option value="Kikuyu">Kikuyu</option>
+              <option value="Dholuo">Dholuo</option>
+              <option value="Kalenjin">Kalenjin</option>
+              <option value="Luhya">Luhya</option>
+              <option value="Kamba">Kamba</option>
+            </select>
+          </div>
+          <div class="form-group">
             <label>Thumbnail Image URL (Optional)</label>
             <input type="url" id="sermonThumb" placeholder="Leave blank for default cover" />
+          </div>
+          <div class="form-group">
+            <label for="sermonSeries">Sermon Series (Optional)</label>
+            <input type="text" id="sermonSeries" placeholder="e.g. Walking in Wisdom" list="existingSeriesList" />
+          </div>
+          <datalist id="existingSeriesList"></datalist>
+          <div class="form-group">
+            <label for="sermonSeriesPart">Part #</label>
+            <input type="number" id="sermonSeriesPart" placeholder="e.g. 1" min="1" />
+          </div>
+          <div class="form-group">
+            <label for="sermonPaybill">M-Pesa Paybill (Optional)</label>
+            <input type="text" id="sermonPaybill" placeholder="e.g. 247247" />
+          </div>
+          <div class="form-group">
+            <label for="sermonAccount">Account Name/No.</label>
+            <input type="text" id="sermonAccount" placeholder="e.g. Offering" />
+          </div>
+          <div class="form-group">
+            <label for="sermonTill">Or M-Pesa Till No.</label>
+            <input type="text" id="sermonTill" placeholder="e.g. 543210" />
+          </div>
+          <div class="form-group">
+            <label for="sermonPastorWa">Prayer WhatsApp (254...)</label>
+            <input type="text" id="sermonPastorWa" placeholder="e.g. 254712345678" />
           </div>
           <div class="form-group">
             <label>Summary / Notes</label>
@@ -250,9 +307,38 @@
   </label>
 </div>
 
-          <button type="submit" class="btn-primary">Publish to Library</button>
+          <button type="submit" class="btn-primary" id="sermonSubmitBtn">Publish to Library</button>
+          <button type="button" class="btn-secondary hidden" id="cancelEditBtn" style="margin-top: 10px;">Cancel editing</button>
           <p id="sermonStatus" class="status-msg" style="color: var(--accent);"></p>
         </form>
+      </section>
+
+      <section class="admin-box">
+        <h2>📅 Events</h2>
+        <form id="eventForm">
+          <div class="form-group"><label for="evTitle">Event Title *</label><input type="text" id="evTitle" required minlength="3" maxlength="120" /></div>
+          <div class="form-group"><label for="evKind">Type</label>
+            <select id="evKind"><option>Crusade</option><option>Conference</option><option>Youth Meeting</option><option>Service</option><option>Other</option></select></div>
+          <div class="form-group"><label for="evStart">Date &amp; Time *</label><input type="datetime-local" id="evStart" required /></div>
+          <div class="form-group"><label for="evPlace">Venue</label><input type="text" id="evPlace" maxlength="160" /></div>
+          <div class="form-group"><label for="evDetails">Details</label><textarea id="evDetails" rows="3" maxlength="1000"></textarea></div>
+          <button type="submit" class="btn-primary">Add Event</button>
+          <p id="evStatus" class="status-msg"></p>
+        </form>
+        <div id="eventList"></div>
+      </section>
+
+      <section class="admin-box">
+        <h2>📖 Reading Plans</h2>
+        <form id="planForm">
+          <div class="form-group"><label for="planTitle">Plan Title *</label><input type="text" id="planTitle" required minlength="3" maxlength="120" /></div>
+          <div class="form-group"><label for="planDesc">Description</label><input type="text" id="planDesc" maxlength="500" /></div>
+          <div class="form-group"><label for="planDays">One day per line: passage | note | sermon link (last two optional)</label>
+            <textarea id="planDays" rows="7" required placeholder="John 1:1-18 | Who is Jesus?&#10;John 3:1-21"></textarea></div>
+          <button type="submit" class="btn-primary">Add Reading Plan</button>
+          <p id="planStatus" class="status-msg"></p>
+        </form>
+        <div id="planList"></div>
       </section>
 
       <!-- Manage Existing Sermons -->
@@ -266,6 +352,8 @@
     </div>
   </main>
 
+  <script src="accounts.js"></script>
+  <script src="push.js"></script>
   <script src="admin.js"></script>
 </body>
 </html>

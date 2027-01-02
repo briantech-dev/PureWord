@@ -31,6 +31,34 @@ let activeSpeaker = "All";
 let currentSermonItem = null;
 let sleepTimerTimeout = null;
 let sleepMinutesRemaining = 0;
+let activeLanguage = "All";
+let activeChurch = "All";
+let lastSavedTick = 0;
+let loadToken = 0;
+let blobUrl = null;
+let playSeconds = 0;
+let lastTime = 0;
+const countedPlays = new Set();
+const AUDIO_CACHE = "pureword-audio";
+const languageFilter = document.getElementById("languageFilter");
+const churchFilter = document.getElementById("churchFilter");
+PW.start(db);
+
+// Text from the database is escaped before it goes into innerHTML
+function esc(value) {
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+  );
+}
+
+function readStore(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 // DOM Elements
 const video = document.getElementById("sermonPlayer");
@@ -83,6 +111,14 @@ function saveProgress(id, seconds) {
   if (!id || !seconds || seconds < 5) return;
   const map = getProgressMap();
   map[id] = Math.floor(seconds);
+  localStorage.setItem("pureword_progress", JSON.stringify(map));
+  const recent = readStore("pureword_recent", []).filter((x) => x !== id);
+  localStorage.setItem("pureword_recent", JSON.stringify([id, ...recent].slice(0, 20)));
+}
+
+function clearProgress(id) {
+  const map = getProgressMap();
+  delete map[id];
   localStorage.setItem("pureword_progress", JSON.stringify(map));
 }
 
@@ -144,7 +180,7 @@ async function fetchAndRenderScripture(ref) {
   scriptureBox.dataset.ref = ref;
   scriptureBox.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
-      <strong style="color:#f59e0b;">📖 ${ref}</strong>
+      <strong style="color:#f59e0b;">📖 ${esc(ref)}</strong>
       <div style="display:flex; align-items:center; gap:6px;">
         <select id="bibleTranslationSelect" style="padding:3px 6px; border-radius:6px; font-size:0.78rem; background:rgba(15,23,42,0.9); color:#f8fafc; border:1px solid rgba(245,158,11,0.4);">
           ${BIBLE_TRANSLATIONS.map(
@@ -198,6 +234,10 @@ function getDirectSermonUrl(item) {
   }
   return url.toString();
 }
+// Short link that shows a preview card when shared
+function getShareUrl(item) {
+  return item?.id ? `${window.location.origin}/s/${item.id}` : getDirectSermonUrl(item);
+}
 function getMinistryChannelUrl(speakerName) {
   const url = new URL(window.location.origin + window.location.pathname);
   if (speakerName && speakerName !== "All") {
@@ -247,7 +287,7 @@ function updateMinistryBanner() {
       <div style="font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: #10b981; font-weight: 700;">
         🏛️ Dedicated Ministry Channel
       </div>
-      <h3 style="margin: 2px 0; font-size: 1.15rem;">${activeSpeaker}</h3>
+      <h3 style="margin: 2px 0; font-size: 1.15rem;">${esc(activeSpeaker)}</h3>
       <div style="font-size: 0.85rem; opacity: 0.82;">
         ${ministrySermons.length} Message${ministrySermons.length === 1 ? "" : "s"}${seriesCount > 0 ? ` • ${seriesCount} Series` : ""} • 100% Ad-Free
       </div>
@@ -274,7 +314,7 @@ function updateMinistryBanner() {
 
   document.getElementById("shareChannelWaBtn").onclick = () => {
     const msg = `Listen to all messages from *${activeSpeaker}* ad-free on PureWord:\n${channelLink}`;
-    window.open(`https://wa.me/?text={encodeURIComponent(msg)}`, "_blank");
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
   };
 
   document.getElementById("exitChannelBtn").onclick = () => {
@@ -324,6 +364,7 @@ function setupEnhancedControls() {
     const speeds = [1, 1.25, 1.5, 2];
     speedBtn.addEventListener("click", () => {
       const nextRate = speeds[(speeds.indexOf(video.playbackRate) + 1) % speeds.length];
+      video.defaultPlaybackRate = nextRate;
       video.playbackRate = nextRate;
       speedBtn.textContent = `⚡ ${nextRate}x`;
       speedBtn.classList.toggle("active", nextRate !== 1);
@@ -478,16 +519,50 @@ function getStreamUrlForMode(rawUrl, audioMode) {
   return clean;
 }
 
-function loadStream(url, autoPlay = false, resumeTime = 0) {
-  if (!url) return;
+async function getDownloaded(item) {
+  if (!item?.audio_url || !("caches" in window)) return null;
+  try {
+    const cache = await caches.open(AUDIO_CACHE);
+    return (await cache.match(item.audio_url)) || null;
+  } catch {
+    return null;
+  }
+}
+
+async function loadStream(item, autoPlay = false, resumeTime = 0) {
+  const token = ++loadToken;
   if (hlsInstance) {
     hlsInstance.destroy();
     hlsInstance = null;
   }
+  video.onloadedmetadata = null;
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  if (blobUrl) {
+    URL.revokeObjectURL(blobUrl);
+    blobUrl = null;
+  }
 
-  const targetUrl = getStreamUrlForMode(url, isAudioOnly);
-  const cleanUrl = targetUrl.toLowerCase();
-  const isAudioFile = cleanUrl.endsWith(".mp3") || cleanUrl.endsWith(".m4a");
+  // Use the downloaded copy when offline or in Audio Only mode
+  const saved = isAudioOnly || !navigator.onLine ? await getDownloaded(item) : null;
+  const savedBlob = saved ? await saved.blob() : null;
+  if (token !== loadToken) return; // another sermon was chosen meanwhile
+
+  let url = (item.stream_url || "").trim();
+  let isAudioFile = false;
+  if (savedBlob) {
+    url = blobUrl = URL.createObjectURL(savedBlob);
+    isAudioFile = true;
+  } else if (isAudioOnly && item.audio_url) {
+    url = item.audio_url.trim();
+    isAudioFile = true;
+  }
+  if (!url) return;
+
+  const targetUrl = isAudioFile ? url : getStreamUrlForMode(url, isAudioOnly);
+  const cleanUrl = targetUrl.toLowerCase().split("?")[0];
+  isAudioFile = isAudioFile || cleanUrl.endsWith(".mp3") || cleanUrl.endsWith(".m4a");
   audioOverlay.classList.toggle("hidden", !isAudioFile && !isAudioOnly);
 
   const onReady = () => {
@@ -496,8 +571,11 @@ function loadStream(url, autoPlay = false, resumeTime = 0) {
   };
 
   if (isAudioFile || cleanUrl.endsWith(".mp4")) {
+    video.onloadedmetadata = () => {
+      video.onloadedmetadata = null;
+      onReady();
+    };
     video.src = targetUrl;
-    video.addEventListener("loadedmetadata", onReady, { once: true });
   } else if (typeof Hls !== "undefined" && Hls.isSupported()) {
     hlsInstance = new Hls({
       startLevel: isAudioOnly ? 0 : -1,
@@ -507,8 +585,8 @@ function loadStream(url, autoPlay = false, resumeTime = 0) {
     hlsInstance.attachMedia(video);
 
     hlsInstance.on(Hls.Events.ERROR, (event, data) => {
-      if (data.fatal && targetUrl !== url.trim()) {
-        hlsInstance.loadSource(url.trim());
+      if (data.fatal && targetUrl !== url) {
+        hlsInstance.loadSource(url);
       }
     });
 
@@ -522,8 +600,11 @@ function loadStream(url, autoPlay = false, resumeTime = 0) {
       onReady();
     });
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    video.onloadedmetadata = () => {
+      video.onloadedmetadata = null;
+      onReady();
+    };
     video.src = targetUrl;
-    video.addEventListener("loadedmetadata", onReady, { once: true });
   }
 }
 
@@ -555,7 +636,7 @@ function renderSeriesBox(item) {
   }
 
   seriesBox.classList.remove("hidden");
-  seriesBox.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"> <strong style="color:#10b981; font-size:0.95rem;">📚 Series: ${item.series_name}</strong> <span style="font-size:0.8rem; opacity:0.8;">${episodes.length} Parts</span> </div> <div id="seriesEpisodeList" style="display:flex; flex-direction:column; gap:6px;"></div>`;
+  seriesBox.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"> <strong style="color:#10b981; font-size:0.95rem;">📚 Series: ${esc(item.series_name)}</strong> <span style="font-size:0.8rem; opacity:0.8;">${episodes.length} Parts</span> </div> <div id="seriesEpisodeList" style="display:flex; flex-direction:column; gap:6px;"></div>`;
 
   const listEl = seriesBox.querySelector("#seriesEpisodeList");
   episodes.forEach((ep, idx) => {
@@ -564,7 +645,7 @@ function renderSeriesBox(item) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.style.cssText = `display:flex; justify-content:space-between; align-items:center; text-align:left; padding:8px 10px; border-radius:8px; cursor:pointer; font-size:0.88rem; border: 1px solid ${isCurrent ? "#f59e0b" : "rgba(255,255,255,0.1)"}; background: ${isCurrent ? "rgba(245, 158, 11, 0.16)" : "rgba(0,0,0,0.2)"}; color: inherit;`;
-    btn.innerHTML = `<span> <strong style="color:${isCurrent ? "#f59e0b" : "#10b981"};">${partLabel}:</strong> ${ep.title} </span> <span style="font-size:0.78rem; opacity:0.75; margin-left:8px;">${isCurrent ? "▶ Playing" : ep.duration || ""}</span>`;
+    btn.innerHTML = `<span> <strong style="color:${isCurrent ? "#f59e0b" : "#10b981"};">${partLabel}:</strong> ${esc(ep.title)} </span> <span style="font-size:0.78rem; opacity:0.75; margin-left:8px;">${isCurrent ? "▶ Playing" : esc(ep.duration)}</span>`;
     if (!isCurrent) {
       btn.addEventListener("click", () => playSermon(ep, true));
     }
@@ -576,7 +657,8 @@ function renderMinistryBox(item) {
   if (!box) return;
 
   const hasGiving = item && (item.mpesa_paybill || item.mpesa_till);
-  const hasPrayer = item && item.pastor_whatsapp;
+  const hasInbox = Boolean(item && PW.churches.has(item.church_id));
+  const hasPrayer = item && (item.pastor_whatsapp || hasInbox);
 
   if (!hasGiving && !hasPrayer) {
     box.classList.add("hidden");
@@ -589,8 +671,8 @@ function renderMinistryBox(item) {
   if (hasGiving) {
     const numberToCopy = item.mpesa_till || item.mpesa_paybill;
     const labelText = item.mpesa_till
-      ? `Buy Goods Till: <strong>${item.mpesa_till}</strong>`
-      : `Paybill: <strong>${item.mpesa_paybill}</strong>${item.mpesa_account ? ` • Acc: <strong>${item.mpesa_account}</strong>` : ""}`;
+      ? `Buy Goods Till: <strong>${esc(item.mpesa_till)}</strong>`
+      : `Paybill: <strong>${esc(item.mpesa_paybill)}</strong>${item.mpesa_account ? ` • Acc: <strong>${esc(item.mpesa_account)}</strong>` : ""}`;
 
     givingHtml = `
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:${hasPrayer ? "10px" : "0"}; border-bottom:${hasPrayer ? "1px solid rgba(255,255,255,0.1)" : "none"};">
@@ -611,8 +693,9 @@ function renderMinistryBox(item) {
       <div style="margin-top:${hasGiving ? "10px" : "0"};">
         <div style="font-size:0.82rem; color:#38bdf8; font-weight:600; margin-bottom:6px;">🙏 Prayer Request / Altar Call Decision</div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <input type="text" id="prayerRequestInput" placeholder="Write a prayer request or salvation decision for ${item.speaker}..." style="flex:1; min-width:200px; padding:8px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.15); background:rgba(0,0,0,0.25); color:inherit; font-size:0.88rem;" />
-          <button type="button" id="sendPrayerWaBtn" style="padding:8px 14px; border-radius:8px; font-size:0.85rem; cursor:pointer; background:#38bdf8; color:#0f172a; font-weight:600; border:none;">
+          <input type="text" id="prayerRequestInput" placeholder="Write a prayer request or salvation decision for ${esc(item.speaker)}..." style="flex:1; min-width:200px; padding:8px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.15); background:rgba(0,0,0,0.25); color:inherit; font-size:0.88rem;" />
+          ${hasInbox ? `<button type="button" id="sendPrayerPrivateBtn" class="btn-secondary">${PW.user ? "Send privately to church" : "Sign in to send privately"}</button>` : ""}
+          <button type="button" id="sendPrayerWaBtn" style="${item.pastor_whatsapp ? "" : "display:none; "}padding:8px 14px; border-radius:8px; font-size:0.85rem; cursor:pointer; background:#38bdf8; color:#0f172a; font-weight:600; border:none;">
             Send via WhatsApp
           </button>
         </div>
@@ -632,6 +715,21 @@ function renderMinistryBox(item) {
     });
   }
 
+  const privateBtn = document.getElementById("sendPrayerPrivateBtn");
+  if (privateBtn) {
+    privateBtn.addEventListener("click", async () => {
+      const input = document.getElementById("prayerRequestInput");
+      const msg = input.value.trim();
+      if (PW.user && msg.length < 3) return alert("Please type your prayer request first.");
+      privateBtn.disabled = true;
+      if (await PW.sendPrayer(item, msg)) {
+        input.value = "";
+        alert("Sent. Only you and the church can see it.");
+      }
+      privateBtn.disabled = false;
+    });
+  }
+
   const prayerBtn = document.getElementById("sendPrayerWaBtn");
   if (prayerBtn) {
     prayerBtn.addEventListener("click", () => {
@@ -647,8 +745,45 @@ function renderMinistryBox(item) {
   }
 }
 
+// A church's own giving and prayer numbers apply when the sermon has none
+function withChurchDefaults(item) {
+  const church = PW.churches.get(item.church_id);
+  if (!church) return item;
+  const out = { ...item };
+  if (!out.mpesa_paybill && !out.mpesa_till) {
+    out.mpesa_paybill = church.mpesa_paybill;
+    out.mpesa_account = church.mpesa_account;
+    out.mpesa_till = church.mpesa_till;
+  }
+  out.pastor_whatsapp = out.pastor_whatsapp || church.pastor_whatsapp;
+  return out;
+}
+
+function renderChurchRow(item) {
+  const row = document.getElementById("churchRow");
+  if (!row) return;
+  const church = PW.churches.get(item.church_id);
+  row.classList.toggle("hidden", !church);
+  if (!church) return;
+  const following = PW.following.has(church.id);
+  const next = Date.parse(church.next_service_at || "");
+  const nextText = next > Date.now()
+    ? " • Next service " + new Date(next).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
+    : "";
+  row.innerHTML = `<span>🏛️ ${esc(church.name)}${church.location ? " • " + esc(church.location) : ""}${esc(nextText)}</span>
+    <button type="button" class="btn-secondary${following ? " active" : ""}">${following ? "✓ Following" : "+ Follow church"}</button>`;
+  row.querySelector("button").onclick = async () => {
+    await PW.toggleFollow(church.id);
+    renderChurchRow(item);
+    renderSermons();
+  };
+}
+
 function playSermon(item, autoPlay = true) {
   currentSermonItem = item;
+  lastSavedTick = 0;
+  playSeconds = 0;
+  lastTime = 0;
   document.getElementById("currentCategory").textContent = item.category || "Sermon";
   document.getElementById("currentTitle").textContent = item.title;
   document.getElementById("currentSpeaker").textContent = item.speaker;
@@ -688,7 +823,8 @@ function playSermon(item, autoPlay = true) {
   if (scriptureBox) scriptureBox.classList.add("hidden");
   updateSaveButtonUI();
   renderSeriesBox(item);
-    renderMinistryBox(item);
+    renderMinistryBox(withChurchDefaults(item));
+  renderChurchRow(item);
 
 
   if (sermonNotesInput) {
@@ -703,20 +839,202 @@ function playSermon(item, autoPlay = true) {
   const savedMap = getProgressMap();
   const resumeAt = item.id && savedMap[item.id] ? savedMap[item.id] : 0;
 
-  loadStream(item.stream_url, autoPlay, resumeAt);
+  updateMediaSession(item);
+  updateDownloadButton();
+  loadStream(item, autoPlay, resumeAt);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 if (video) {
-  let lastSavedTick = 0;
   video.addEventListener("timeupdate", () => {
-    if (!currentSermonItem || !currentSermonItem.id) return;
+    const item = currentSermonItem;
+    if (!item || !item.id || video.readyState === 0) return;
     const now = Math.floor(video.currentTime);
-    if (now - lastSavedTick >= 5) {
+    if (Math.abs(now - lastSavedTick) >= 5) {
       lastSavedTick = now;
-      saveProgress(currentSermonItem.id, now);
+      saveProgress(item.id, now);
+      updatePositionState();
+    }
+
+    // Count one play per visit after 30 seconds of real listening
+    const step = video.currentTime - lastTime;
+    lastTime = video.currentTime;
+    if (step > 0 && step < 2) playSeconds += step / (video.playbackRate || 1);
+    if (playSeconds >= 30 && !countedPlays.has(item.id)) {
+      countedPlays.add(item.id);
+      db.rpc("increment_play", { sermon_id: String(item.id) }).then(() => {}, () => {});
     }
   });
+
+  video.addEventListener("ended", () => {
+    if (!currentSermonItem?.id) return;
+    clearProgress(currentSermonItem.id);
+    renderContinue();
+  });
+  video.addEventListener("pause", () => {
+    if (currentSermonItem?.id && video.currentTime > 5 && !video.ended) {
+      saveProgress(currentSermonItem.id, video.currentTime);
+      renderContinue();
+    }
+  });
+}
+
+// ---- Lock-screen controls ----
+function updateMediaSession(item) {
+  if (!("mediaSession" in navigator) || !window.MediaMetadata) return;
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: item.title || "PureWord",
+    artist: item.speaker || "",
+    album: item.series_name || "PureWord",
+    artwork: [{ src: item.thumbnail_url || "/icon-512.png" }]
+  });
+}
+
+function updatePositionState() {
+  if (!("mediaSession" in navigator) || !navigator.mediaSession.setPositionState) return;
+  if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: video.duration,
+      playbackRate: video.playbackRate,
+      position: Math.min(video.currentTime, video.duration)
+    });
+  } catch {}
+}
+
+function setupMediaSession() {
+  if (!("mediaSession" in navigator)) return;
+  const skip = (sec) => {
+    video.currentTime = Math.max(0, video.currentTime + sec);
+    updatePositionState();
+  };
+  const actions = {
+    play: () => video.play().catch(() => {}),
+    pause: () => video.pause(),
+    seekbackward: () => skip(-15),
+    seekforward: () => skip(30),
+    seekto: (d) => {
+      video.currentTime = d.seekTime;
+      updatePositionState();
+    }
+  };
+  Object.entries(actions).forEach(([name, fn]) => {
+    try {
+      navigator.mediaSession.setActionHandler(name, fn);
+    } catch {}
+  });
+}
+
+// ---- Offline audio downloads ----
+function updateDownloadButton() {
+  const btn = document.getElementById("downloadBtn");
+  if (!btn) return;
+  const item = currentSermonItem;
+  const usable = Boolean(item?.id && item.audio_url && "caches" in window);
+  btn.classList.toggle("hidden", !usable);
+  if (!usable) return;
+  const isDown = Boolean(readStore("pureword_downloads", {})[item.id]);
+  btn.disabled = false;
+  btn.textContent = isDown ? "✓ Downloaded (remove)" : "⬇ Download Audio";
+  btn.classList.toggle("active", isDown);
+}
+
+async function toggleDownload() {
+  const item = currentSermonItem;
+  const btn = document.getElementById("downloadBtn");
+  if (!item?.audio_url || !btn) return;
+  const downloads = readStore("pureword_downloads", {});
+  btn.disabled = true;
+  try {
+    const cache = await caches.open(AUDIO_CACHE);
+    if (downloads[item.id]) {
+      await cache.delete(downloads[item.id].audio_url);
+      delete downloads[item.id];
+    } else {
+      btn.textContent = "Downloading...";
+      const res = await fetch(item.audio_url);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      await cache.put(item.audio_url, res);
+      downloads[item.id] = item;
+    }
+    localStorage.setItem("pureword_downloads", JSON.stringify(downloads));
+    renderSermons();
+  } catch (err) {
+    console.error("Download failed:", err);
+    alert("Download failed. Check your connection and phone storage, then try again.");
+  }
+  updateDownloadButton();
+}
+
+// ---- Continue listening ----
+function renderContinue() {
+  const section = document.getElementById("continueSection");
+  const grid = document.getElementById("continueGrid");
+  if (!section || !grid) return;
+  const progress = getProgressMap();
+  const items = readStore("pureword_recent", [])
+    .map((id) => sermons.find((s) => s.id === id))
+    .filter((s) => {
+      if (!s || s.is_short || !(progress[s.id] > 10)) return false;
+      const total = parseTimecodeToSeconds(s.duration || "");
+      return !total || progress[s.id] < total * 0.95;
+    })
+    .slice(0, 8);
+
+  section.classList.toggle("hidden", items.length === 0);
+  grid.innerHTML = "";
+  items.forEach((s) => {
+    const total = parseTimecodeToSeconds(s.duration || "");
+    const pct = total ? Math.min(100, Math.round((progress[s.id] / total) * 100)) : 0;
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "continue-card";
+    card.innerHTML = `
+      <strong>${esc(s.title)}</strong>
+      <span>${esc(s.speaker)} • at ${formatSeconds(progress[s.id])}</span>
+      <div class="continue-bar"><i style="width:${pct}%"></i></div>
+    `;
+    card.addEventListener("click", () => playSermon(s, true));
+    grid.appendChild(card);
+  });
+}
+
+// ---- Next service countdown ----
+function startCountdown(live) {
+  const box = document.getElementById("countdownBanner");
+  const target = Date.parse(live?.next_service_at || "");
+  if (!box || live?.is_live || !(target > Date.now())) return;
+  const when = new Date(target).toLocaleString([], {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit"
+  });
+  const tick = () => {
+    const left = Math.floor((target - Date.now()) / 1000);
+    box.classList.remove("hidden");
+    if (left <= 0) {
+      box.textContent = "⏰ The service is due to start. Refresh the page to join.";
+      clearInterval(timer);
+      return;
+    }
+    const d = Math.floor(left / 86400);
+    const h = Math.floor((left % 86400) / 3600);
+    const m = Math.floor((left % 3600) / 60);
+    box.innerHTML = `⏰ <strong>${esc(live.title || "Next service")}</strong> starts in
+      <strong>${d ? d + "d " : ""}${h}h ${m}m ${left % 60}s</strong> <span>(${esc(when)})</span>`;
+  };
+  const timer = setInterval(tick, 1000);
+  tick();
+}
+
+function populateLanguages() {
+  if (!languageFilter) return;
+  const langs = [...new Set(sermons.map((s) => s.language || "English"))].sort();
+  languageFilter.innerHTML = '<option value="All">All Languages</option>';
+  langs.forEach((l) => languageFilter.add(new Option(l, l)));
+  languageFilter.classList.toggle("hidden", langs.length < 2);
 }
 
 function populateSpeakers() {
@@ -733,7 +1051,7 @@ function populateSpeakers() {
 
 function bindCategoryButtons() {
   const filterContainer =
-    document.querySelector(".filter-buttons") || document.querySelector(".category-filters");
+    document.querySelector(".filter-bar");
   const existingBtns = document.querySelectorAll(".filter-btn");
 
   if (filterContainer && existingBtns.length > 0) {
@@ -746,6 +1064,15 @@ function bindCategoryButtons() {
       savedTab.textContent = "❤️ Saved";
       existingBtns[existingBtns.length - 1].insertAdjacentElement("afterend", savedTab);
       existingCats.add("Saved");
+    }
+
+    if (PW.churches.size && !existingCats.has("Following")) {
+      const tab = document.createElement("button");
+      tab.className = "filter-btn";
+      tab.dataset.category = "Following";
+      tab.textContent = "🏛️ Following";
+      filterContainer.querySelector('[data-category="Saved"]').insertAdjacentElement("afterend", tab);
+      existingCats.add("Following");
     }
 
     const dbCats = [...new Set(sermons.map((s) => s.category).filter(Boolean))];
@@ -781,6 +1108,7 @@ function renderSermons() {
     const matchesCategory =
       activeCategory === "All" ||
       (activeCategory === "Saved" && savedIds.includes(sermon.id)) ||
+      (activeCategory === "Following" && PW.following.has(sermon.church_id)) ||
       sermon.category === activeCategory;
     const matchesSpeaker = activeSpeaker === "All" || sermon.speaker === activeSpeaker;
     const matchesSearch =
@@ -788,12 +1116,17 @@ function renderSermons() {
       sermon.speaker.toLowerCase().includes(query) ||
       (sermon.series_name && sermon.series_name.toLowerCase().includes(query)) ||
       (sermon.scripture && sermon.scripture.toLowerCase().includes(query));
-    return matchesCategory && matchesSpeaker && matchesSearch;
+    const matchesLanguage =
+      activeLanguage === "All" || (sermon.language || "English") === activeLanguage;
+    const matchesChurch = activeChurch === "All" || sermon.church_id === activeChurch;
+    return matchesCategory && matchesSpeaker && matchesSearch && matchesLanguage && matchesChurch;
   });
 
   if (filtered.length === 0) {
     sermonGrid.innerHTML =
-      activeCategory === "Saved"
+      activeCategory === "Following"
+        ? `<p style="color: var(--text-muted);">Nothing here yet. Open a sermon and tap "+ Follow church".</p>`
+        : activeCategory === "Saved"
         ? `<p style="color: var(--text-muted);">No saved sermons yet. Tap "🤍 Save" under any sermon to bookmark it here.</p>`
         : `<p style="color: var(--text-muted);">No sermons matched your filter.</p>`;
     return;
@@ -811,14 +1144,14 @@ function renderSermons() {
 
     card.innerHTML = `
       <div class="card-thumb">
-        <img src="${thumb}" alt="${sermon.title}" loading="lazy" />
-        <span class="duration">${sermon.duration || ""}</span>
+        <img src="${thumb === DEFAULT_THUMB ? thumb : esc(thumb)}" alt="${esc(sermon.title)}" loading="lazy" />
+        <span class="duration">${esc(sermon.duration)}</span>
       </div>
       <div class="card-body">
-        <span class="tag">${sermon.category}${savedIds.includes(sermon.id) ? " • ❤️" : ""}</span>
-        ${sermon.series_name ? `<div style="font-size:0.78rem; color:#10b981; margin:4px 0 2px;">📚 ${sermon.series_name}${sermon.series_part ? ` • Pt. ${sermon.series_part}` : ""}</div>` : ""}
-        <h3>${sermon.title}</h3>
-        <p class="meta">${sermon.speaker} ${sermon.scripture ? "• " + sermon.scripture : ""}</p>
+        <span class="tag">${esc(sermon.category)}${savedIds.includes(sermon.id) ? " • ❤️" : ""}${readStore("pureword_downloads", {})[sermon.id] ? " • ⬇" : ""}</span>
+        ${sermon.series_name ? `<div style="font-size:0.78rem; color:#10b981; margin:4px 0 2px;">📚 ${esc(sermon.series_name)}${sermon.series_part ? ` • Pt. ${esc(sermon.series_part)}` : ""}</div>` : ""}
+        <h3>${esc(sermon.title)}</h3>
+        <p class="meta">${esc(sermon.speaker)} ${sermon.scripture ? "• " + esc(sermon.scripture) : ""}</p>
         ${resumeBadge}
       </div>
     `;
@@ -827,9 +1160,53 @@ function renderSermons() {
   });
 }
 
+// Live banners for churches, followed churches first
+function renderChurchLive() {
+  const box = document.getElementById("churchLive");
+  if (!box) return;
+  box.innerHTML = "";
+  [...PW.churches.values()]
+    .filter((c) => c.is_live && c.live_url)
+    .sort((a, b) => PW.following.has(b.id) - PW.following.has(a.id))
+    .forEach((c) => {
+      const banner = document.createElement("div");
+      banner.className = "live-banner";
+      banner.innerHTML = `<div class="container live-content">
+        <div><span class="live-badge">● LIVE</span> ${esc(c.name)}${c.live_title ? ": " + esc(c.live_title) : ""}</div>
+        <button type="button" class="btn-live">Watch Live</button></div>`;
+      banner.querySelector("button").addEventListener("click", () =>
+        playSermon({ id: null, church_id: c.id, category: "Live", title: c.live_title || "Live service", speaker: c.name, stream_url: c.live_url }, true)
+      );
+      box.appendChild(banner);
+    });
+}
+
+// Counts sermons added by followed churches since the tab was last opened
+function markNewFromFollowed() {
+  const tab = document.querySelector('[data-category="Following"]');
+  if (!tab) return;
+  const seen = Number(localStorage.getItem("pureword_seen_following"));
+  if (!seen) return localStorage.setItem("pureword_seen_following", Date.now());
+  const count = sermons.filter((s) => PW.following.has(s.church_id) && Date.parse(s.created_at) > seen).length;
+  if (count) tab.textContent = `🏛️ Following (${count} new)`;
+  tab.addEventListener("click", () => {
+    localStorage.setItem("pureword_seen_following", Date.now());
+    tab.textContent = "🏛️ Following";
+  });
+}
+
 async function initApp() {
   setupEnhancedControls();
+  setupMediaSession();
   sermonGrid.innerHTML = `<p style="color: var(--text-muted);">Loading sermons...</p>`;
+  // Wait briefly for the account so saved items and progress are ready
+  await Promise.race([PW.ready, new Promise((done) => setTimeout(done, 4000))]);
+  const accountBtn = document.getElementById("accountBtn");
+  if (PW.user && accountBtn) accountBtn.textContent = "👤 My account";
+  if (churchFilter && PW.churches.size) {
+    PW.churches.forEach((c) => churchFilter.add(new Option(c.name, c.id)));
+    churchFilter.classList.remove("hidden");
+  }
 
   const { data: liveData } = await db
     .from("live_stream")
@@ -837,10 +1214,12 @@ async function initApp() {
     .eq("id", 1)
     .single();
 
+  startCountdown(liveData);
+
   if (liveData && liveData.is_live && liveData.stream_url) {
     liveBanner.classList.remove("hidden");
     document.getElementById("liveTitle").textContent = liveData.title;
-    watchLiveBtn.addEventListener("click", () => playSermon(liveData, true));
+    watchLiveBtn.addEventListener("click", () => playSermon({ ...liveData, id: null }, true));
   }
 
   const { data: sermonList, error } = await db
@@ -848,14 +1227,16 @@ async function initApp() {
     .select("*")
     .order("created_at", { ascending: false });
 
-  if (error) {
+  const downloaded = Object.values(readStore("pureword_downloads", {}));
+  if (error && downloaded.length === 0) {
     console.error("Supabase fetch error:", error);
     sermonGrid.innerHTML = `<p style="color: #ef4444;">Failed to load sermons. Check your Supabase keys.</p>`;
     return;
   }
 
-   sermons = Array.isArray(sermonList) ? sermonList : [];
+   sermons = Array.isArray(sermonList) ? sermonList : downloaded; // offline: show downloads
   populateSpeakers();
+  populateLanguages();
 
   const params = new URLSearchParams(window.location.search);
   const urlSpeaker = params.get("speaker");
@@ -872,8 +1253,11 @@ async function initApp() {
 
   updateMinistryBanner();
   bindCategoryButtons();
+  markNewFromFollowed();
+  renderChurchLive();
   renderShorts();
   renderSermons();
+  renderContinue();
 
   const sharedSermonId = params.get("sermon");
   const sharedMatch = sharedSermonId
@@ -901,11 +1285,22 @@ toggleAudioBtn.addEventListener("click", () => {
   if (currentSermonItem && currentSermonItem.stream_url) {
     const savedPosition = video.currentTime || 0;
     const wasPlaying = !video.paused;
-    loadStream(currentSermonItem.stream_url, wasPlaying, savedPosition);
+    loadStream(currentSermonItem, wasPlaying, savedPosition);
   }
 });
 
 searchInput.addEventListener("input", renderSermons);
+document.getElementById("downloadBtn")?.addEventListener("click", toggleDownload);
+churchFilter?.addEventListener("change", () => {
+  activeChurch = churchFilter.value;
+  renderShorts();
+  renderSermons();
+});
+languageFilter?.addEventListener("change", () => {
+  activeLanguage = languageFilter.value;
+  renderShorts();
+  renderSermons();
+});
 
 if (speakerFilter) {
   speakerFilter.addEventListener("change", () => {
@@ -931,7 +1326,7 @@ if (sermonNotesInput) {
 if (whatsappShareBtn) {
   whatsappShareBtn.addEventListener("click", () => {
     if (!currentSermonItem) return;
-    const directLink = getDirectSermonUrl(currentSermonItem);
+    const directLink = getShareUrl(currentSermonItem);
     const shareText =
       `Watch "${currentSermonItem.title}" by ${currentSermonItem.speaker}` +
       (currentSermonItem.scripture ? ` (${currentSermonItem.scripture})` : "") +
@@ -958,7 +1353,7 @@ if (shareNotesWaBtn) {
       alert("Write some notes first before sharing.");
       return;
     }
-    const directLink = getDirectSermonUrl(currentSermonItem);
+    const directLink = getShareUrl(currentSermonItem);
     const notesMessage =
       `*Sermon Notes: ${currentSermonItem.title}*\n` +
       `Speaker: ${currentSermonItem.speaker}\n\n` +
@@ -973,7 +1368,11 @@ function renderShorts() {
   const shortsSection = document.getElementById("shortsSection");
   const shortsGrid = document.getElementById("shortsGrid");
   const shortsList = sermons.filter(
-    (s) => s.is_short && (activeSpeaker === "All" || s.speaker === activeSpeaker)
+    (s) =>
+      s.is_short &&
+      (activeSpeaker === "All" || s.speaker === activeSpeaker) &&
+      (activeLanguage === "All" || (s.language || "English") === activeLanguage) &&
+      (activeChurch === "All" || s.church_id === activeChurch)
   );
   if (!shortsSection || shortsList.length === 0) {
     if (shortsSection) shortsSection.classList.add("hidden");
@@ -986,12 +1385,12 @@ function renderShorts() {
     card.className = "short-card";
     card.innerHTML = `
       <div class="short-thumb">
-        <img src="${item.thumbnail_url || DEFAULT_THUMB}" alt="${item.title}" loading="lazy" />
-        <span class="duration">${item.duration || "0:59"}</span>
+        <img src="${item.thumbnail_url ? esc(item.thumbnail_url) : DEFAULT_THUMB}" alt="${esc(item.title)}" loading="lazy" />
+        <span class="duration">${esc(item.duration || "0:59")}</span>
       </div>
       <div class="short-info">
-        <h4>${item.title}</h4>
-        <span>${item.speaker}</span>
+        <h4>${esc(item.title)}</h4>
+        <span>${esc(item.speaker)}</span>
       </div>
     `;
     card.addEventListener("click", () => playSermon(item, true));

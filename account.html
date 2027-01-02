@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PureWord | My Account</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="supabase.min.js"></script>
+  <script src="i18n.js"></script>
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-content">
+      <a href="index.html" class="logo-link"><img src="logo-header.png" alt="PureWord" class="nav-logo-img" /></a>
+      <div class="nav-links"><a href="index.html" class="btn-secondary">← Back to sermons</a><button type="button" id="langBtn" class="btn-secondary">Kiswahili</button></div>
+    </div>
+  </header>
+
+  <main class="container">
+    <p id="message" class="account-box account-msg" role="status"></p>
+
+    <section id="authSection" class="admin-card account-box hidden">
+      <h2 id="authTitle">Sign in</h2>
+      <form id="authForm">
+        <div id="nameGroup" class="hidden">
+          <label for="name">Your name</label>
+          <input id="name" maxlength="80" autocomplete="name" />
+        </div>
+        <label for="email">Email</label>
+        <input type="email" id="email" required autocomplete="email" />
+        <label for="password">Password (at least 8 characters)</label>
+        <input type="password" id="password" required minlength="8" autocomplete="current-password" />
+        <button type="submit" class="btn-primary" id="authSubmit">Sign in</button>
+      </form>
+      <button type="button" class="btn-secondary" id="switchMode">Create an account</button>
+      <button type="button" class="btn-secondary" id="forgot">Forgot password?</button>
+      <p class="note">With an account, your saved sermons, progress and notes are stored online so they follow you across devices. Prayer requests you send privately are visible to you and that church.</p>
+    </section>
+
+    <section id="newPasswordSection" class="admin-card account-box hidden">
+      <h2>Choose a new password</h2>
+      <form id="newPasswordForm">
+        <label for="newPassword">New password</label>
+        <input type="password" id="newPassword" required minlength="8" autocomplete="new-password" />
+        <button type="submit" class="btn-primary">Save password</button>
+      </form>
+    </section>
+
+    <div id="accountSection" class="hidden">
+      <section class="admin-card account-box">
+        <h2 id="hello">My account</h2>
+        <div id="followList"></div>
+        <button type="button" class="btn-secondary hidden" id="notifyBtn">🔔 Turn on notifications</button>
+        <p class="note">Get an alert when a church you follow posts or goes live. On iPhone, first add PureWord to your Home Screen.</p>
+        <button type="button" class="btn-secondary" id="signOut">Sign out</button>
+      </section>
+
+      <section class="admin-card account-box">
+        <h2 id="churchTitle">Register your church</h2>
+        <p id="churchStatus" class="note">Churches are reviewed before they can publish.</p>
+        <a id="dashboardLink" href="admin.html" class="btn-secondary hidden">Open church dashboard →</a>
+        <form id="churchForm">
+          <label for="c_name">Church name *</label>
+          <input id="c_name" required minlength="3" maxlength="80" />
+          <label for="c_location">Town / area</label>
+          <input id="c_location" maxlength="120" />
+          <label for="c_description">About the church</label>
+          <textarea id="c_description" rows="3" maxlength="600"></textarea>
+          <label for="c_pastor_whatsapp">Prayer WhatsApp (254...)</label>
+          <input id="c_pastor_whatsapp" inputmode="numeric" />
+          <label for="c_mpesa_till">M-Pesa Till No.</label>
+          <input id="c_mpesa_till" inputmode="numeric" />
+          <label for="c_mpesa_paybill">Or Paybill</label>
+          <input id="c_mpesa_paybill" inputmode="numeric" />
+          <label for="c_mpesa_account">Paybill account</label>
+          <input id="c_mpesa_account" />
+          <button type="submit" class="btn-primary" id="churchSubmit">Send for approval</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script src="accounts.js"></script>
+  <script src="push.js"></script>
+  <script src="account.js"></script>
+</body>
+</html>

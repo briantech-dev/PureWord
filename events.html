@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PureWord | Events</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="supabase.min.js"></script>
+  <script src="i18n.js"></script>
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-content">
+      <a href="index.html" class="logo-link"><img src="logo-header.png" alt="PureWord" class="nav-logo-img" /></a>
+      <div class="nav-links">
+        <a href="index.html" class="btn-secondary">← Back to sermons</a>
+        <button type="button" id="langBtn" class="btn-secondary">Kiswahili</button>
+      </div>
+    </div>
+  </header>
+  <main class="container">
+    <section class="account-box">
+      <h2>Upcoming Events</h2>
+      <div id="list"><p class="note">Loading...</p></div>
+    </section>
+  </main>
+  <script src="community.js"></script>
+</body>
+</html>

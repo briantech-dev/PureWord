@@ -5,392 +5,442 @@ const SUPABASE_ANON_KEY = "sb_publishable_VC9rSlt237zn6CaYAs0CRA_2cwnTCpN";
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-// Locate the 3 main panels & forms directly from the DOM structure
-const allForms = Array.from(document.querySelectorAll("form"));
-const loginForm = document.getElementById("loginForm") || allForms[0] || null;
-const liveForm = document.getElementById("liveForm") || allForms[1] || null;
-const sermonForm = document.getElementById("sermonForm") || allForms[2] || null;
+const $ = (id) => document.getElementById(id);
+const value = (id) => $(id).value.trim();
 
-// Locate Login card & Dashboard container safely
-const authSection =
-  document.getElementById("authSection") ||
-  document.getElementById("loginSection") ||
-  (loginForm ? loginForm.closest("section, .card, .admin-card, div") : null);
+// Form field -> database column
+const FIELDS = {
+  sermonTitle: "title",
+  sermonSpeaker: "speaker",
+  sermonScripture: "scripture",
+  sermonDuration: "duration",
+  sermonUrl: "stream_url",
+  sermonAudio: "audio_url",
+  sermonThumb: "thumbnail_url",
+  sermonDesc: "description",
+  sermonSeries: "series_name",
+  sermonPaybill: "mpesa_paybill",
+  sermonAccount: "mpesa_account",
+  sermonTill: "mpesa_till",
+  sermonPastorWa: "pastor_whatsapp"
+};
+const NULLABLE = [
+  "audio_url",
+  "thumbnail_url",
+  "series_name",
+  "mpesa_paybill",
+  "mpesa_account",
+  "mpesa_till",
+  "pastor_whatsapp"
+];
 
-const dashboardSection =
-  document.getElementById("dashboardSection") ||
-  document.getElementById("adminDashboard") ||
-  (liveForm ? liveForm.parentElement : null);
+let editingId = null;
+let isAdmin = false;
+let myChurch = null;
 
-const logoutBtn =
-  document.getElementById("logoutBtn") ||
-  Array.from(document.querySelectorAll("button, a")).find(
-    (el) => el.textContent.trim().toLowerCase() === "logout"
+function esc(text) {
+  return String(text ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
   );
-
-// Create/locate a visible login status message box inside loginForm
-let loginError =
-  document.getElementById("loginError") ||
-  document.getElementById("authError");
-
-if (!loginError && loginForm) {
-  loginError = document.createElement("p");
-  loginError.id = "loginError";
-  loginError.style.cssText = "color: #ef4444; margin-top: 10px; font-size: 0.9rem;";
-  loginForm.appendChild(loginError);
 }
 
-// Helper to toggle visibility whether your CSS uses .hidden or inline display
-function setVisible(el, show) {
-  if (!el) return;
-  if (show) {
-    el.classList.remove("hidden");
-    el.style.display = "";
+function showStatus(id, message, isError = false) {
+  $(id).style.color = isError ? "#ef4444" : "#38bdf8";
+  $(id).textContent = message;
+}
+
+// 2. Sign in / out
+// The database enforces these roles. This only decides what to show.
+async function showDashboard(user) {
+  $("loginSection").classList.toggle("hidden", Boolean(user));
+  $("logoutBtn").classList.toggle("hidden", !user);
+  $("dashboardSection").classList.add("hidden");
+  $("noAccess").classList.add("hidden");
+  if (!user) return;
+
+  isAdmin = (await db.rpc("is_admin")).data === true;
+  if (!isAdmin) {
+    const { data } = await db.from("churches").select("*").eq("owner_id", user.id).maybeSingle();
+    myChurch = data?.status === "approved" ? data : null;
+    if (!myChurch) return $("noAccess").classList.remove("hidden");
+  }
+  document.querySelectorAll(".admin-only").forEach((el) => el.classList.toggle("hidden", !isAdmin));
+  document.querySelectorAll(".church-only").forEach((el) => el.classList.toggle("hidden", isAdmin));
+  $("dashboardSection").classList.remove("hidden");
+  if (isAdmin) {
+    loadLiveSettings();
+    loadChurches();
   } else {
-    el.classList.add("hidden");
-    el.style.display = "none";
+    loadPrayers();
+    fillChurchLive();
   }
-}
-
-// 2. Check Auth State on Load
-async function checkSession() {
-  const { data } = await db.auth.getSession();
-  if (data && data.session) {
-    showDashboard();
-  } else {
-    setVisible(authSection, true);
-    if (dashboardSection && dashboardSection !== authSection) {
-      setVisible(dashboardSection, false);
-    }
-    if (logoutBtn) setVisible(logoutBtn, false);
-  }
-}
-
-function showDashboard() {
-  setVisible(authSection, false);
-  if (dashboardSection && dashboardSection !== authSection) {
-    setVisible(dashboardSection, true);
-  }
-  if (logoutBtn) setVisible(logoutBtn, true);
-  loadLiveSettings();
   loadAdminSermons();
+  loadOwn("events", "eventList");
+  loadOwn("reading_plans", "planList");
 }
 
-// 3. Admin Login & Logout
-if (loginForm) {
-  loginForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (loginError) {
-      loginError.style.color = "#38bdf8";
-      loginError.textContent = "Signing in...";
-    }
-
-    const emailInput =
-      document.getElementById("adminEmail") ||
-      loginForm.querySelector('input[type="email"], input[type="text"]');
-    const passInput =
-      document.getElementById("adminPassword") ||
-      loginForm.querySelector('input[type="password"]');
-
-    const email = emailInput ? emailInput.value.trim() : "";
-    const password = passInput ? passInput.value : "";
-
-    const { error } = await db.auth.signInWithPassword({ email, password });
-    if (error) {
-      if (loginError) {
-        loginError.style.color = "#ef4444";
-        loginError.textContent = error.message;
-      } else {
-        alert("Sign In Error: " + error.message);
-      }
-    } else {
-      if (loginError) loginError.textContent = "";
-      showDashboard();
-    }
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  showStatus("loginStatus", "Signing in...");
+  const { data, error } = await db.auth.signInWithPassword({
+    email: value("loginEmail"),
+    password: $("loginPassword").value
   });
-}
+  if (error) return showStatus("loginStatus", error.message, true);
+  showStatus("loginStatus", "");
+  showDashboard(data.user);
+});
 
-if (logoutBtn) {
-  logoutBtn.addEventListener("click", async (e) => {
-    e.preventDefault();
-    await db.auth.signOut();
-    location.reload();
-  });
-}
+$("logoutBtn").addEventListener("click", async () => {
+  // Same sign-out as the listener page, so personal data leaves this device
+  await PW.start(db);
+  if (await PW.signOut()) location.reload();
+});
 
-// 4. Live Stream Management (Includes Speaker & Scripture fields)
-function getLiveInputs() {
-  if (!liveForm) return {};
-  const textInputs = Array.from(
-    liveForm.querySelectorAll('input[type="text"], input[type="url"], input:not([type])')
-  );
-  return {
-    isLive: liveForm.querySelector('input[type="checkbox"]'),
-    title: document.getElementById("liveTitleInput") || textInputs[0],
-    speaker: document.getElementById("liveSpeakerInput") || textInputs[1],
-    scripture: document.getElementById("liveScriptureInput") || textInputs[2],
-    url: document.getElementById("liveUrlInput") || textInputs[3]
-  };
+// 3. Live stream + next service
+function toLocalInput(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
 async function loadLiveSettings() {
-  const { data } = await db
+  const { data } = await db.from("live_stream").select("*").eq("id", 1).single();
+  if (!data) return;
+  $("liveIsActive").checked = Boolean(data.is_live);
+  $("liveTitle").value = data.title || "";
+  $("liveSpeaker").value = data.speaker || "";
+  $("liveScripture").value = data.scripture || "";
+  $("liveUrl").value = data.stream_url || "";
+  $("liveNext").value = toLocalInput(data.next_service_at);
+}
+
+$("liveForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  showStatus("liveStatus", "Saving live settings...");
+  const next = $("liveNext").value;
+  const { data, error } = await db
     .from("live_stream")
-    .select("*")
-    .eq("id", 1)
-    .single();
-  if (data) {
-    const inputs = getLiveInputs();
-    if (inputs.isLive) inputs.isLive.checked = Boolean(data.is_live);
-    if (inputs.title) inputs.title.value = data.title || "";
-    if (inputs.speaker) inputs.speaker.value = data.speaker || "";
-    if (inputs.scripture) inputs.scripture.value = data.scripture || "";
-    if (inputs.url) inputs.url.value = data.stream_url || "";
-  }
-}
-
-if (liveForm) {
-  let liveStatus = document.getElementById("liveStatus");
-  if (!liveStatus) {
-    liveStatus = document.createElement("p");
-    liveStatus.id = "liveStatus";
-    liveStatus.style.cssText = "margin-top: 8px; font-size: 0.9rem;";
-    liveForm.appendChild(liveStatus);
-  }
-
-  liveForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    liveStatus.style.color = "#38bdf8";
-    liveStatus.textContent = "Saving live settings...";
-
-    const inputs = getLiveInputs();
-    const payload = {
-      is_live: Boolean(inputs.isLive?.checked),
-      title: (inputs.title?.value || "").trim(),
-      stream_url: (inputs.url?.value || "").trim(),
+    .update({
+      is_live: $("liveIsActive").checked,
+      title: value("liveTitle"),
+      speaker: value("liveSpeaker"),
+      scripture: value("liveScripture"),
+      stream_url: value("liveUrl"),
+      next_service_at: next ? new Date(next).toISOString() : null,
       updated_at: new Date().toISOString()
-    };
-    if (inputs.speaker) payload.speaker = inputs.speaker.value.trim();
-    if (inputs.scripture) payload.scripture = inputs.scripture.value.trim();
+    })
+    .eq("id", 1)
+    .select("id");
+  if (error) return showStatus("liveStatus", "Error: " + error.message, true);
+  if (!data?.length) return showStatus("liveStatus", "Not saved. You do not have permission.", true);
+  showStatus("liveStatus", "Live stream settings saved!");
+});
 
-    const { error } = await db.from("live_stream").update(payload).eq("id", 1);
-
-    if (error) {
-      liveStatus.style.color = "#ef4444";
-      liveStatus.textContent = "Error: " + error.message;
-    } else {
-      liveStatus.style.color = "#38bdf8";
-      liveStatus.textContent = "Live stream status updated!";
-    }
-  });
+// Church's own live stream
+function fillChurchLive() {
+  $("chIsLive").checked = Boolean(myChurch.is_live);
+  $("chTitle").value = myChurch.live_title || "";
+  $("chUrl").value = myChurch.live_url || "";
+  $("chNext").value = toLocalInput(myChurch.next_service_at);
 }
 
-// 5. Publish New Sermon + Sermon Series Support
-if (sermonForm) {
-  const sermonCategorySelect =
-    document.getElementById("sermonCategory") || sermonForm.querySelector("select");
-  const sermonDescEl =
-    document.getElementById("sermonDesc") || sermonForm.querySelector("textarea");
+$("churchLiveForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const url = value("chUrl");
+  const isLive = $("chIsLive").checked;
+  if (isLive && !url) return showStatus("chStatus", "Add the stream link before going live.", true);
+  if (url && !url.startsWith("https://")) return showStatus("chStatus", "The link must start with https://", true);
+  const next = $("chNext").value;
+  const { data, error } = await db.from("churches").update({
+    is_live: isLive,
+    live_title: value("chTitle") || null,
+    live_url: url || null,
+    next_service_at: next ? new Date(next).toISOString() : null
+  }).eq("id", myChurch.id).select("*").single();
+  if (error) return showStatus("chStatus", "Error: " + error.message, true);
+  myChurch = data;
+  showStatus("chStatus", isLive ? "You are live on PureWord." : "Saved.");
+  if (isLive) showStatus("chStatus", "You are live on PureWord. " + (await announce({ type: "live" })));
+});
 
-  // Handle your existing "Specify Category *" input when "Other" is selected
-  const allSermonTextInputs = Array.from(
-    sermonForm.querySelectorAll('input[type="text"], input[type="url"], input:not([type])')
-  );
-  const customCategoryInput =
-    document.getElementById("customCategory") ||
-    document.getElementById("customCategoryInput") ||
-    allSermonTextInputs.find((inp) =>
-      (inp.placeholder || "").toLowerCase().includes("specify")
-    );
+// 4. Publish and edit sermons
+function toggleOtherCategory() {
+  const isOther = $("sermonCategory").value === "Other";
+  $("otherCategoryGroup").style.display = isOther ? "block" : "none";
+  $("otherCategoryInput").required = isOther;
+  if (!isOther) $("otherCategoryInput").value = "";
+}
+$("sermonCategory").addEventListener("change", toggleOtherCategory);
 
-  if (sermonCategorySelect && customCategoryInput) {
-    const customContainer = customCategoryInput.parentElement;
-    const toggleCustom = () => {
-      const isOther = sermonCategorySelect.value === "Other";
-      setVisible(customContainer, isOther);
-    };
-    toggleCustom();
-    sermonCategorySelect.addEventListener("change", toggleCustom);
+// Selects a value, adding it as an option if the list does not have it
+function selectValue(select, wanted) {
+  if (![...select.options].some((o) => o.value === wanted)) {
+    select.add(new Option(wanted, wanted));
   }
-
-  // Inject Sermon Series & Part # fields above Summary / Notes
-  if (sermonDescEl && !document.getElementById("sermonSeries")) {
-    const seriesWrapper = document.createElement("div");
-    seriesWrapper.style.cssText =
-      "display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin: 12px 0;";
-    seriesWrapper.innerHTML = `
-      <div>
-        <label for="sermonSeries" style="display:block; margin-bottom:4px; font-size:0.9rem;">Sermon Series (Optional)</label>
-        <input type="text" id="sermonSeries" list="existingSeriesList" placeholder="e.g. Walking in Wisdom" style="width:100%;" />
-        <datalist id="existingSeriesList"></datalist>
-      </div>
-      <div>
-        <label for="sermonSeriesPart" style="display:block; margin-bottom:4px; font-size:0.9rem;">Part #</label>
-        <input type="number" id="sermonSeriesPart" min="1" placeholder="e.g. 1" style="width:100%;" />
-      </div>
-    `;
-    const descContainer = sermonDescEl.parentElement || sermonDescEl;
-    sermonForm.insertBefore(seriesWrapper, descContainer);
-  }
-
-    // Inject Ministry Giving & Prayer Contact fields
-  if (sermonDescEl && !document.getElementById("sermonPaybill")) {
-    const ministryWrapper = document.createElement("div");
-    ministryWrapper.style.cssText =
-      "display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; padding: 12px; border-radius: 10px; background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.25);";
-    ministryWrapper.innerHTML = `
-      <div>
-        <label for="sermonPaybill" style="display:block; margin-bottom:4px; font-size:0.85rem;">M-Pesa Paybill (Optional)</label>
-        <input type="text" id="sermonPaybill" placeholder="e.g. 247247" style="width:100%;" />
-      </div>
-      <div>
-        <label for="sermonAccount" style="display:block; margin-bottom:4px; font-size:0.85rem;">Account Name/No.</label>
-        <input type="text" id="sermonAccount" placeholder="e.g. Tithe / Offering" style="width:100%;" />
-      </div>
-      <div>
-        <label for="sermonTill" style="display:block; margin-bottom:4px; font-size:0.85rem;">Or M-Pesa Till No.</label>
-        <input type="text" id="sermonTill" placeholder="e.g. 543210" style="width:100%;" />
-      </div>
-      <div>
-        <label for="sermonPastorWa" style="display:block; margin-bottom:4px; font-size:0.85rem;">Prayer WhatsApp (254...)</label>
-        <input type="text" id="sermonPastorWa" placeholder="e.g. 254712345678" style="width:100%;" />
-      </div>
-    `;
-    const descContainer = sermonDescEl.parentElement || sermonDescEl;
-    sermonForm.insertBefore(ministryWrapper, descContainer);
-  }
-
-
-  let sermonStatus = document.getElementById("sermonStatus");
-  if (!sermonStatus) {
-    sermonStatus = document.createElement("p");
-    sermonStatus.id = "sermonStatus";
-    sermonStatus.style.cssText = "margin-top: 8px; font-size: 0.9rem;";
-    sermonForm.appendChild(sermonStatus);
-  }
-
-  sermonForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-
-    let finalCategory = sermonCategorySelect ? sermonCategorySelect.value : "General";
-    if (finalCategory === "Other") {
-      const typed = customCategoryInput ? customCategoryInput.value.trim() : "";
-      if (!typed) {
-        sermonStatus.style.color = "#ef4444";
-        sermonStatus.textContent = "Please specify a custom category name.";
-        return;
-      }
-      finalCategory = typed;
-    }
-
-    const seriesName = document.getElementById("sermonSeries")?.value.trim() || null;
-    const partRaw = document.getElementById("sermonSeriesPart")?.value;
-    const seriesPart = seriesName && partRaw ? parseInt(partRaw, 10) : null;
-
-    sermonStatus.style.color = "#38bdf8";
-    sermonStatus.textContent = "Publishing sermon...";
-
-    // Match fields by ID or position in your Publish New Sermon form
-    const titleEl = document.getElementById("sermonTitle") || allSermonTextInputs[0];
-    const speakerEl = document.getElementById("sermonSpeaker") || allSermonTextInputs[1];
-    const scriptureEl = document.getElementById("sermonScripture") || allSermonTextInputs[2];
-    const remainingInputs = allSermonTextInputs.filter(
-      (i) => i !== titleEl && i !== speakerEl && i !== scriptureEl && i !== customCategoryInput
-    );
-    const durationEl = document.getElementById("sermonDuration") || remainingInputs[0];
-    const urlEl = document.getElementById("sermonUrl") || remainingInputs[1];
-    const thumbEl = document.getElementById("sermonThumb") || remainingInputs[2];
-    const isShortEl =
-      document.getElementById("sermonIsShort") ||
-      sermonForm.querySelector('input[type="checkbox"]');
-
-    const { error } = await db.from("sermons").insert([
-      {
-        title: (titleEl?.value || "").trim(),
-        speaker: (speakerEl?.value || "").trim(),
-        scripture: (scriptureEl?.value || "").trim(),
-        category: finalCategory,
-        series_name: seriesName,
-        series_part: seriesPart,
-        duration: (durationEl?.value || "").trim() || "40:00",
-        stream_url: (urlEl?.value || "").trim(),
-        thumbnail_url: (thumbEl?.value || "").trim() || null,
-        description: (sermonDescEl?.value || "").trim(),
-        is_short: Boolean(isShortEl?.checked),
-        mpesa_paybill: document.getElementById("sermonPaybill")?.value.trim() || null,
-        mpesa_account: document.getElementById("sermonAccount")?.value.trim() || null,
-        mpesa_till: document.getElementById("sermonTill")?.value.trim() || null,
-        pastor_whatsapp: document.getElementById("sermonPastorWa")?.value.trim() || null
-
-      }
-    ]);
-
-    if (error) {
-      sermonStatus.style.color = "#ef4444";
-      sermonStatus.textContent = "Error: " + error.message;
-    } else {
-      sermonStatus.style.color = "#38bdf8";
-      sermonStatus.textContent = "Sermon published to library!";
-      sermonForm.reset();
-      if (customCategoryInput) setVisible(customCategoryInput.parentElement, false);
-      loadAdminSermons();
-    }
-  });
+  select.value = wanted;
 }
 
-// 6. List, Autocomplete Series & Delete Sermons
+function resetSermonForm() {
+  editingId = null;
+  $("sermonForm").reset();
+  toggleOtherCategory();
+  $("sermonFormTitle").textContent = "➕ Publish New Sermon";
+  $("sermonSubmitBtn").textContent = "Publish to Library";
+  $("cancelEditBtn").classList.add("hidden");
+}
+
+function startEdit(item) {
+  resetSermonForm();
+  editingId = item.id;
+  Object.entries(FIELDS).forEach(([id, column]) => ($(id).value = item[column] ?? ""));
+  $("sermonSeriesPart").value = item.series_part ?? "";
+  $("sermonIsShort").checked = Boolean(item.is_short);
+  selectValue($("sermonLanguage"), item.language || "English");
+  if (item.category) selectValue($("sermonCategory"), item.category);
+  toggleOtherCategory();
+  $("sermonFormTitle").textContent = "✏️ Edit Sermon";
+  $("sermonSubmitBtn").textContent = "Save Changes";
+  $("cancelEditBtn").classList.remove("hidden");
+  showStatus("sermonStatus", "");
+  $("sermonForm").scrollIntoView({ behavior: "smooth" });
+}
+
+$("cancelEditBtn").addEventListener("click", resetSermonForm);
+
+$("sermonForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  let category = $("sermonCategory").value;
+  if (category === "Other") category = value("otherCategoryInput");
+  if (!category) return showStatus("sermonStatus", "Please choose a category.", true);
+
+  const row = { category, language: $("sermonLanguage").value };
+  Object.entries(FIELDS).forEach(([id, column]) => {
+    const text = value(id);
+    row[column] = NULLABLE.includes(column) ? text || null : text;
+  });
+  row.duration = row.duration || "40:00";
+  const part = value("sermonSeriesPart");
+  row.series_part = row.series_name && part ? parseInt(part, 10) : null;
+  row.is_short = $("sermonIsShort").checked;
+
+  const wasEditing = editingId !== null;
+  showStatus("sermonStatus", wasEditing ? "Saving changes..." : "Publishing sermon...");
+  if (!wasEditing && myChurch) row.church_id = myChurch.id;
+  const query = wasEditing
+    ? db.from("sermons").update(row).eq("id", editingId)
+    : db.from("sermons").insert([row]);
+  const { data, error } = await query.select("id");
+
+  if (error) return showStatus("sermonStatus", "Error: " + error.message, true);
+  if (!data?.length) return showStatus("sermonStatus", "Not saved. You do not have permission.", true);
+  resetSermonForm();
+  showStatus("sermonStatus", wasEditing ? "Changes saved!" : "Sermon published to library!");
+  loadAdminSermons();
+  if (!wasEditing && myChurch) {
+    const note = await announce({ type: "sermon", sermonId: data[0].id });
+    showStatus("sermonStatus", "Sermon published to library! " + note);
+  }
+});
+
+// 5. List, play counts, edit and delete
 async function loadAdminSermons() {
-  const listEl =
-    document.getElementById("adminSermonList") ||
-    Array.from(document.querySelectorAll("div, section")).find((el) =>
-      el.textContent.includes("Loading library...")
-    );
-  if (!listEl) return;
+  const listEl = $("adminSermonList");
+  let request = db.from("sermons").select("*");
+  if (myChurch) request = request.eq("church_id", myChurch.id);
+  const { data, error } = await request.order("created_at", { ascending: false });
 
-  const { data } = await db
-    .from("sermons")
-    .select("id, title, speaker, category, series_name, series_part, sermon_date")
-    .order("created_at", { ascending: false });
-
-  // Populate series autocomplete suggestions
-  const datalist = document.getElementById("existingSeriesList");
-  if (datalist && data) {
-    const uniqueSeries = [...new Set(data.map((s) => s.series_name).filter(Boolean))];
-    datalist.innerHTML = uniqueSeries.map((name) => `<option value="${name}">`).join("");
+  if (error) {
+    listEl.innerHTML = `<p style="color:#ef4444;">Could not load: ${esc(error.message)}</p>`;
+    return;
   }
 
-  if (!data || data.length === 0) {
+  const series = [...new Set(data.map((s) => s.series_name).filter(Boolean))];
+  $("existingSeriesList").innerHTML = series.map((n) => `<option value="${esc(n)}">`).join("");
+
+  if (data.length === 0) {
     listEl.innerHTML = `<p style="color: var(--text-muted);">No sermons in library yet.</p>`;
     return;
   }
 
-  listEl.innerHTML = "";
+  const total = data.reduce((sum, s) => sum + (s.plays || 0), 0);
+  listEl.innerHTML = `<p style="color: var(--text-muted);">${data.length} sermons • ${total} total plays</p>`;
+
   data.forEach((item) => {
     const row = document.createElement("div");
     row.className = "manage-item";
-    const seriesTag = item.series_name
-      ? `📚 ${item.series_name}${item.series_part ? ` (Pt. ${item.series_part})` : ""}`
-      : null;
-    const metaText = [item.speaker, seriesTag, item.category, item.sermon_date]
+    const meta = [
+      item.speaker,
+      item.series_name &&
+        `📚 ${item.series_name}${item.series_part ? ` (Pt. ${item.series_part})` : ""}`,
+      item.category,
+      item.language,
+      item.sermon_date,
+      `▶ ${item.plays || 0} plays`
+    ]
       .filter(Boolean)
       .join(" • ");
 
     row.innerHTML = `
       <div>
-        <strong>${item.title}</strong>
-        <div style="font-size: 0.85rem; color: var(--text-muted);">${metaText}</div>
+        <strong>${esc(item.title)}</strong>
+        <div style="font-size: 0.85rem; color: var(--text-muted);">${esc(meta)}</div>
       </div>
-      <button class="btn-danger" data-id="${item.id}">Delete</button>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="btn-secondary edit-btn">Edit</button>
+        <button type="button" class="btn-danger">Delete</button>
+      </div>
     `;
-    row.querySelector("button").addEventListener("click", async () => {
-      if (confirm(`Delete "${item.title}"?`)) {
-        await db.from("sermons").delete().eq("id", item.id);
-        loadAdminSermons();
+    row.querySelector(".edit-btn").addEventListener("click", () => startEdit(item));
+    row.querySelector(".btn-danger").addEventListener("click", async () => {
+      if (!confirm(`Delete "${item.title}"?`)) return;
+      const res = await db.from("sermons").delete().eq("id", item.id).select("id");
+      if (res.error || !res.data?.length) {
+        alert("Not deleted: " + (res.error?.message || "you do not have permission."));
       }
+      if (editingId === item.id) resetSermonForm();
+      loadAdminSermons();
     });
     listEl.appendChild(row);
   });
 }
 
+// 6. Church approvals (platform admin)
+async function loadChurches() {
+  const box = $("churchList");
+  const { data, error } = await db.from("churches").select("*").order("created_at", { ascending: false });
+  if (error) return (box.textContent = "Could not load: " + error.message);
+  const contacts = (await db.rpc("church_contacts")).data || [];
+  box.innerHTML = data.length ? "" : `<p style="color: var(--text-muted);">No churches have registered yet.</p>`;
+  data.forEach((church) => {
+    const email = contacts.find((c) => c.church_id === church.id)?.email;
+    const giving = church.mpesa_till
+      ? `Till ${church.mpesa_till}`
+      : church.mpesa_paybill && `Paybill ${church.mpesa_paybill}`;
+    const meta = [church.status.toUpperCase(), church.location, email, giving, church.pastor_whatsapp]
+      .filter(Boolean).join(" • ");
+    const next = church.status === "approved" ? "suspended" : "approved";
+    const row = document.createElement("div");
+    row.className = "manage-item";
+    row.innerHTML = `<div><strong>${esc(church.name)}</strong>
+        <div style="font-size:0.85rem; color:var(--text-muted);">${esc(meta)}</div>
+        <div style="font-size:0.85rem;">${esc(church.description)}</div></div>
+      <button type="button" class="${next === "approved" ? "btn-secondary" : "btn-danger"}">${next === "approved" ? "Approve" : "Suspend"}</button>`;
+    row.querySelector("button").addEventListener("click", async () => {
+      if (!confirm(`${next === "approved" ? "Approve" : "Suspend"} "${church.name}"?`)) return;
+      const res = await db.from("churches").update({ status: next }).eq("id", church.id).select("id");
+      if (res.error || !res.data?.length) alert("Not saved: " + (res.error?.message || "no permission."));
+      loadChurches();
+    });
+    box.appendChild(row);
+  });
+}
+
+// 7. Prayer inbox (church accounts)
+async function loadPrayers() {
+  const box = $("prayerList");
+  const { data, error } = await db.from("prayer_requests").select("*")
+    .eq("church_id", myChurch.id).order("created_at", { ascending: false });
+  if (error) return (box.textContent = "Could not load: " + error.message);
+  box.innerHTML = data.length ? "" : `<p style="color: var(--text-muted);">No prayer requests yet.</p>`;
+  data.forEach((p) => {
+    const row = document.createElement("div");
+    row.className = "manage-item";
+    const meta = [p.name || "A listener", p.sermon_title, new Date(p.created_at).toLocaleDateString()]
+      .filter(Boolean).join(" • ");
+    row.innerHTML = `<div style="${p.prayed ? "opacity:0.6;" : ""}">${esc(p.message)}
+        <div style="font-size:0.85rem; color:var(--text-muted);">${esc(meta)}</div></div>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="btn-secondary">${p.prayed ? "✓ Prayed" : "Mark prayed"}</button>
+        <button type="button" class="btn-danger">Delete</button>
+      </div>`;
+    row.querySelector(".btn-secondary").addEventListener("click", async () => {
+      await db.from("prayer_requests").update({ prayed: !p.prayed }).eq("id", p.id);
+      loadPrayers();
+    });
+    row.querySelector(".btn-danger").addEventListener("click", async () => {
+      if (!confirm("Delete this request?")) return;
+      await db.from("prayer_requests").delete().eq("id", p.id);
+      loadPrayers();
+    });
+    box.appendChild(row);
+  });
+}
+
+// 8. Notifications, events and reading plans
+async function announce(body) {
+  try {
+    const { data } = await db.auth.getSession();
+    const res = await fetch("/api/notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + data.session.access_token },
+      body: JSON.stringify(body)
+    });
+    const out = await res.json();
+    if (!res.ok) return "Notifications not sent: " + out.error;
+    return out.note || `Notifications sent: ${out.sent}.`;
+  } catch {
+    return "Notifications not sent.";
+  }
+}
+
+async function loadOwn(table, boxId) {
+  const box = $(boxId);
+  let request = db.from(table).select("*");
+  if (myChurch) request = request.eq("church_id", myChurch.id);
+  const { data, error } = await request.order("created_at", { ascending: false });
+  if (error) return (box.textContent = "Could not load: " + error.message);
+  box.innerHTML = "";
+  data.forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "manage-item";
+    const when = item.starts_at ? new Date(item.starts_at).toLocaleString() : `${item.days.length} days`;
+    row.innerHTML = `<div><strong>${esc(item.title)}</strong>
+        <div style="font-size:0.85rem; color:var(--text-muted);">${esc(when)}</div></div>
+      <button type="button" class="btn-danger">Delete</button>`;
+    row.querySelector("button").addEventListener("click", async () => {
+      if (!confirm(`Delete "${item.title}"?`)) return;
+      const res = await db.from(table).delete().eq("id", item.id).select("id");
+      if (res.error || !res.data?.length) alert("Not deleted.");
+      loadOwn(table, boxId);
+    });
+    box.appendChild(row);
+  });
+}
+
+async function addOwn(form, table, row, statusId, boxId) {
+  if (myChurch) row.church_id = myChurch.id;
+  const { error } = await db.from(table).insert([row]);
+  if (error) return showStatus(statusId, "Error: " + error.message, true);
+  form.reset();
+  showStatus(statusId, "Added!");
+  loadOwn(table, boxId);
+}
+
+$("eventForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  addOwn(e.target, "events", {
+    title: value("evTitle"),
+    kind: $("evKind").value,
+    starts_at: new Date($("evStart").value).toISOString(),
+    location: value("evPlace") || null,
+    details: value("evDetails") || null
+  }, "evStatus", "eventList");
+});
+
+$("planForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const days = value("planDays").split("\n").map((line) => {
+    const [ref, note, link] = line.split("|").map((part) => part.trim());
+    const sermon = link?.match(/(?:\/s\/|sermon=)([\w-]+)/)?.[1];
+    return ref ? { ref, note: note || "", sermon: sermon || null } : null;
+  }).filter(Boolean);
+  if (!days.length) return showStatus("planStatus", "Add at least one passage.", true);
+  addOwn(e.target, "reading_plans", {
+    title: value("planTitle"), description: value("planDesc") || null, days
+  }, "planStatus", "planList");
+});
+
 // Start
-checkSession();
+db.auth.getSession().then(({ data }) => showDashboard(data?.session?.user));
